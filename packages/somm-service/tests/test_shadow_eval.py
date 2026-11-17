@@ -641,3 +641,44 @@ def test_failed_grade_releases_candidate_back_to_pool(tmp_path):
             "SELECT outcome FROM calls WHERE observation_role = 'shadow_gold' ORDER BY ts"
         ).fetchall()
     assert attempts == [("upstream_error",), ("ok",)]
+
+
+def test_shadow_notes_a_reference_free_contract_verdict(tmp_path):
+    """A workload that declares an output schema is also graded against it,
+    with no gold answer: the verdict lands in the eval notes."""
+    cfg, repo = _tmp_setup(tmp_path)
+    wl = repo.register_workload(
+        name="contracted",
+        project=cfg.project,
+        output_schema={"type": "object", "required": ["ok"], "properties": {"ok": {"type": "boolean"}}},
+    )
+    repo.set_shadow_config(
+        wl.id,
+        {"gold_provider": "gold", "gold_model": "gold-m", "sample_rate": 1.0,
+         "budget_usd_daily": 5.0, "max_grades_per_run": 5},
+    )
+    write_intel(repo, "gold", "gold-m", 1.0, 4.0, None, None, "test")
+    _insert_call(repo, wl.id, cfg.project, "p", '{"ok": true}')
+    _insert_call(repo, wl.id, cfg.project, "p", '{"ok": "yes"}')
+
+    ShadowEvalWorker(repo, providers=[_GoldProvider()]).run_once()
+    with repo._open() as conn:
+        notes = [r[0] for r in conn.execute("SELECT judge_reason FROM eval_results")]
+    assert sum("contract=pass" in n for n in notes) == 1
+    assert sum("contract=fail" in n for n in notes) == 1
+
+
+def test_undeclared_workload_gets_no_contract_note(tmp_path):
+    cfg, repo = _tmp_setup(tmp_path)
+    wl = repo.register_workload(name="plain", project=cfg.project)
+    repo.set_shadow_config(
+        wl.id,
+        {"gold_provider": "gold", "gold_model": "gold-m", "sample_rate": 1.0,
+         "budget_usd_daily": 5.0, "max_grades_per_run": 5},
+    )
+    write_intel(repo, "gold", "gold-m", 1.0, 4.0, None, None, "test")
+    _insert_call(repo, wl.id, cfg.project, "p", "anything")
+    ShadowEvalWorker(repo, providers=[_GoldProvider()]).run_once()
+    with repo._open() as conn:
+        notes = conn.execute("SELECT judge_reason FROM eval_results").fetchone()[0]
+    assert "contract" not in notes

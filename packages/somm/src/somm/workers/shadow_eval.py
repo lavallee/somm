@@ -572,6 +572,7 @@ class ShadowEvalWorker:
             gold_response_hash=stable_hash(gold_text),
             judge_reason=judge_reason,
             notes=[
+                *self._contract_notes(call_row, response),
                 f"gold_call_id={gold_call.id}",
                 f"gold_tokens_in={gold.tokens_in}",
                 f"gold_tokens_out={gold.tokens_out}",
@@ -579,6 +580,31 @@ class ShadowEvalWorker:
                 *judge_notes,
             ],
         )
+
+    def _contract_notes(self, call_row: dict, response: str) -> list[str]:
+        """Reference-free check of the production response against the
+        workload's declared output schema. Needs no gold answer, so it is the
+        correctness signal when the gold route only supplies similarity. Never
+        raises: a bad schema is a note, not a failed grade."""
+        from somm_core.contracts import check_contract, declared
+
+        try:
+            with self.repo._open() as conn:
+                row = conn.execute(
+                    "SELECT output_schema_json FROM workloads WHERE id = ?",
+                    (call_row["workload_id"],),
+                ).fetchone()
+            schema = json.loads(row[0]) if row and row[0] else None
+            if not declared(schema):
+                return []
+            res = check_contract(schema, response)
+        except Exception as exc:  # noqa: BLE001 - grading must survive a bad contract
+            return [f"contract=error:{type(exc).__name__}"]
+        out = ["contract=pass" if res.ok else "contract=fail"]
+        out.extend(f"contract_failure={f}" for f in res.failures[:3])
+        if res.unchecked:
+            out.append(f"contract_unchecked={','.join(res.unchecked[:5])}")
+        return out
 
     def _production_params(self, call_id: str) -> dict:
         """The sampling params the production call asked for.

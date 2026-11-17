@@ -173,6 +173,27 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     # workload's result, so held-out grading and placement assessment stay
     # guesses. Warn on the workloads with enough traffic to be worth declaring.
     undeclared = _workloads_without_output_schema(repo)
+    try:
+        cov = _output_contract_coverage(repo)
+    except Exception:  # noqa: BLE001 - a doctor must not crash on a report
+        cov = None
+    if cov and cov["gradable_calls"]:
+        share = f"{cov['declared_calls'] / cov['gradable_calls']:.1%} of {cov['gradable_calls']} gradable calls"
+        if cov["gradable_usd"]:
+            share += f" and {cov['declared_usd'] / cov['gradable_usd']:.1%} of spend"
+        print(
+            f"output contracts (30d, production): {cov['declared_workloads']} of "
+            f"{cov['workloads']} workloads declare one, covering {share}"
+        )
+        if cov["embedding_calls"]:
+            print(
+                f"  {cov['embedding_calls']} embedding calls are not counted: "
+                "a vector has no output contract to grade"
+            )
+        print(
+            "  undeclared workloads are graded by similarity to a gold answer, "
+            "not by correctness"
+        )
     if not undeclared:
         print("output schemas: every workload above the traffic floor declares one")
     else:
@@ -401,6 +422,47 @@ def _unknown_cost_by_provider(repo: Repository, days: int = 30) -> list[tuple[st
             (since,),
         ).fetchall()
     return [(str(r[0]), int(r[1])) for r in rows]
+
+
+def _output_contract_coverage(repo: Repository, *, days: int = 30) -> dict:
+    """Traffic- and spend-weighted output-contract coverage.
+
+    The workload count (3 of N) hides which workloads matter: a single
+    declared low-volume workload and an undeclared one carrying most of the
+    spend both count once. Embedding calls (model name contains ``embed``) are
+    excluded from the denominator -- a vector has no text contract. Only
+    production calls count; shadow and judge rows are somm's own."""
+    since = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+    with repo._open() as conn:
+        rows = conn.execute(
+            "SELECT w.id, "
+            "  (w.output_schema_json IS NOT NULL "
+            "   AND TRIM(w.output_schema_json) NOT IN ('', 'null', '{}')) AS decl, "
+            "  SUM(CASE WHEN LOWER(c.model) LIKE '%embed%' THEN 1 ELSE 0 END) AS emb, "
+            "  SUM(CASE WHEN LOWER(c.model) LIKE '%embed%' THEN 0 ELSE 1 END) AS n, "
+            "  SUM(CASE WHEN LOWER(c.model) LIKE '%embed%' THEN 0 ELSE c.cost_usd END) AS usd "
+            "FROM calls c JOIN workloads w ON w.id = c.workload_id "
+            "WHERE c.observation_role = 'production' AND c.ts >= ? "
+            "GROUP BY w.id",
+            (since,),
+        ).fetchall()
+    out = {
+        "workloads": 0, "declared_workloads": 0, "gradable_calls": 0,
+        "declared_calls": 0, "gradable_usd": 0.0, "declared_usd": 0.0,
+        "embedding_calls": 0,
+    }
+    for _wid, decl, emb, n, usd in rows:
+        out["embedding_calls"] += int(emb or 0)
+        if not n:
+            continue
+        out["workloads"] += 1
+        out["gradable_calls"] += int(n)
+        out["gradable_usd"] += float(usd or 0.0)
+        if decl:
+            out["declared_workloads"] += 1
+            out["declared_calls"] += int(n)
+            out["declared_usd"] += float(usd or 0.0)
+    return out
 
 
 def _workloads_without_output_schema(

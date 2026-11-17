@@ -1289,3 +1289,23 @@ def test_doctor_reports_unknown_cost_by_provider(tmp_path, capsys, monkeypatch):
     main(["doctor"])
     out = capsys.readouterr().out
     assert "unknown cost (30d): 3 calls  (gpu-box 2, claude-cli 1)" in out
+
+
+def test_output_contract_coverage_is_weighted_by_traffic_and_skips_embeddings(tmp_path):
+    from somm.cli.doctor import _output_contract_coverage
+
+    cfg = _tmp_config(tmp_path)
+    repo = Repository(cfg.db_path)
+    now = datetime.now(UTC)
+    big = repo.register_workload(name="big", project=cfg.project)
+    small = repo.register_workload(
+        name="small", project=cfg.project, output_schema={"type": "string", "enum": ["A", "B"]}
+    )
+    for _ in range(9):
+        _write_call(repo, cfg, big, ts=now, outcome=Outcome.OK)
+    _write_call(repo, cfg, small, ts=now, outcome=Outcome.OK)
+
+    cov = _output_contract_coverage(repo)
+    assert (cov["workloads"], cov["declared_workloads"]) == (2, 1)
+    # one workload in two is declared, but it carries a tenth of the traffic
+    assert cov["declared_calls"] / cov["gradable_calls"] == 0.1
