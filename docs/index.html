@@ -57,9 +57,110 @@ print(r.text, r.provider, r.call_id)
 <span class="prompt">$</span> somm status --project my_app   <span class="c"># the row that call just wrote</span></pre>
 
       <div class="hero-cta">
-        <a class="btn" href="components.html">See the components</a>
+        <a class="btn" href="#first-call">Inspect a local call</a>
+        <a class="btn btn-ghost" href="components.html">See the components</a>
         <a class="btn btn-ghost" href="why.html">Why build this?</a>
       </div>
+    </div>
+  </section>
+
+  <section id="first-call" class="section first-call">
+    <div class="wrap">
+      <p class="label">A real local run · Ollama</p>
+      <h2>See what your first call leaves behind</h2>
+      <p class="section-lede">
+        Ask a local model for one word, then check the ledger roll-up. This
+        specimen was run with <code>qwen2.5:7b</code> and returned
+        <code>pong</code>. The same call appears in <code>somm status</code>
+        with its workload, provider, model, token counts and outcome.
+      </p>
+
+      <div class="first-call-grid">
+        <div class="first-call-step">
+          <h3><span>01</span> Make one call</h3>
+<pre class="code"><span class="prompt">$</span> somm generate 'Reply with exactly: pong' \
+  --project docs-demo --workload ping \
+  --provider ollama --model qwen2.5:7b --json
+{
+  "ok": true,
+  "text": "pong",
+  "provider": "ollama",
+  "model": "qwen2.5:7b",
+  "tokens_in": 34,
+  "tokens_out": 2,
+  "cost_usd": 0.0,
+  "outcome": "ok"
+}</pre>
+          <p class="step-note">
+            Use an Ollama model already installed on your machine. This
+            excerpt is from one local run; token counts and latency vary.
+          </p>
+        </div>
+
+        <div class="first-call-step">
+          <h3><span>02</span> Check the roll-up</h3>
+<pre class="code"><span class="prompt">$</span> somm status --project docs-demo --since 1 --json
+{
+  "project": "docs-demo",
+  "count": 1,
+  "rows": [{
+    "workload": "ping",
+    "provider": "ollama",
+    "model": "qwen2.5:7b",
+    "n_calls": 1,
+    "tokens_in": 34,
+    "tokens_out": 2,
+    "n_ok": 1,
+    "n_failed": 0
+  }]
+}</pre>
+          <p class="step-note">
+            This output excerpt shows one call group in the last-day window.
+            <code>status</code> groups calls by workload, provider and model;
+            it does not show individual call IDs or answer text. Expand below
+            to query one recorded row.
+          </p>
+        </div>
+      </div>
+
+      <details class="first-call-row">
+        <summary>Inspect the individual SQLite row</summary>
+        <p>
+          <code>status</code> groups calls by workload, provider and model.
+          For one underlying call, Python's built-in SQLite reader can query
+          the project ledger directly:
+        </p>
+<pre class="code">$ python - &lt;&lt;'PY'
+import sqlite3
+with sqlite3.connect(".somm/calls.sqlite") as db:
+    row = db.execute("""
+        SELECT
+            c.project,
+            w.name,
+            c.provider,
+            c.model,
+            c.tokens_in,
+            c.tokens_out,
+            c.latency_ms,
+            c.cost_usd,
+            c.outcome
+        FROM calls AS c
+        LEFT JOIN workloads AS w ON w.id = c.workload_id
+        WHERE c.project = 'docs-demo'
+        ORDER BY c.ts DESC
+        LIMIT 1
+    """).fetchone()
+    print(row)
+PY
+('docs-demo', 'ping', 'ollama', 'qwen2.5:7b', 34, 2, 564, 0.0, 'ok')</pre>
+      </details>
+
+      <p class="first-call-cost">
+        The local Ollama sample reports <code>$0.00</code> to Somm. That is
+        an unpriced local call, not a measure of your hardware cost. See
+        <a href="components.html#ledger">what the ledger stores</a> and the
+        <a href="https://github.com/lavallee/somm/blob/main/docs/ledgers.md">ledger guide</a>.
+      </p>
     </div>
   </section>
 

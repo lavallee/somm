@@ -298,6 +298,59 @@ pre.code .c      { color: var(--syn-c); }
   margin: 0 0 var(--sp-6);
 }
 
+/* A single first-run proof, paired as action and recorded result. */
+.first-call > .wrap > .label { margin: 0 0 var(--sp-3); }
+.first-call-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-6);
+  margin-top: var(--sp-6);
+}
+.first-call-step { min-width: 0; }
+.first-call-step h3 {
+  margin: 0 0 var(--sp-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--fg-muted);
+}
+.first-call-step h3 span {
+  color: var(--accent-2);
+  margin-right: var(--sp-2);
+}
+.first-call-step pre.code {
+  margin: var(--sp-3) 0;
+  min-height: 320px;
+  font-size: 12px;
+}
+.step-note, .first-call-cost {
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+  margin: var(--sp-3) 0 0;
+}
+.first-call-row {
+  margin-top: var(--sp-6);
+  border-left: 2px solid var(--accent-2);
+  padding-left: var(--sp-4);
+}
+.first-call-row summary {
+  cursor: pointer;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.first-call-row p { color: var(--fg-muted); font-size: var(--text-sm); }
+.first-call-row pre.code { margin-bottom: 0; }
+.first-call-cost {
+  border-top: 1px solid var(--border);
+  margin-top: var(--sp-6);
+  padding-top: var(--sp-4);
+}
+@media (max-width: 640px) {
+  .first-call-grid { grid-template-columns: 1fr; gap: var(--sp-5); }
+  .first-call-step pre.code { min-height: 0; }
+}
+
 /* --------------------------------------------------------------------
  * Row list (no card grid — intentional per our own design principles)
  */
