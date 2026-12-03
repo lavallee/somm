@@ -9,6 +9,8 @@ import sys
 import pytest
 from somm import connect
 from somm.cli import main
+from somm.providers.base import ProviderHealth
+from somm.providers.ollama import OllamaProvider
 
 # A fake harness CLI: logs its argv, and on `mcp add`/`remove` edits the
 # config file the way the real one would, so `status` has something to read.
@@ -150,7 +152,8 @@ def test_skill_never_clobbers_real_directory(env, capsys):
     assert "leaving it alone" in capsys.readouterr().out
 
 
-def test_doctor_reports_agent_connections(env, capsys):
+def test_doctor_reports_agent_connections(env, capsys, monkeypatch):
+    monkeypatch.setattr(OllamaProvider, "health", lambda self: ProviderHealth(False, "offline fixture"))
     main(["doctor", "--project", "t_connect"])
     out = capsys.readouterr().out
     assert "agent claude: mcp NOT configured" in out
