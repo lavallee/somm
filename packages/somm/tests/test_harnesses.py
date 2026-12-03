@@ -402,9 +402,10 @@ def test_opencode_argv_and_result(tmp_path: Path) -> None:
         model="anthropic/claude-sonnet-4-5",
         agent="build",
         session_id="ses-1",
+        executable=_fake_opencode(tmp_path, "1.18.34"),
     )
     argv = adapter.build_argv(request)
-    assert argv[:2] == ["opencode", "run"]
+    assert argv[:2] == [request.executable, "run"]
     assert argv[argv.index("--session") + 1] == "ses-1"
     assert argv[argv.index("--agent") + 1] == "build"
     assert argv[-1] == "do it"
