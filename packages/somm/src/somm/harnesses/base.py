@@ -218,6 +218,8 @@ class HarnessResult:
     retry_after_s: float | None = None
     # Reported subscription windows. These are neither billing nor usage.
     vendor_windows: list[dict[str, Any]] = field(default_factory=list)
+    # Source for specific model observations whose trust depends on the join.
+    model_source: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-safe view of the envelope (``terminal_event`` passed through)."""
@@ -227,6 +229,7 @@ class HarnessResult:
             "harness_version": self.harness_version,
             "outcome": self.outcome.value,
             "model": self.model,
+            **({"model_source": self.model_source} if self.model_source else {}),
             "final_text": self.final_text,
             "session_id": self.session_id,
             "exit_code": self.exit_code,

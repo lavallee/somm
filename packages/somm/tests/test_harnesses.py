@@ -287,6 +287,51 @@ def test_codex_argv_resume_and_result(tmp_path: Path) -> None:
     assert result.usage["input_tokens"] == 11
 
 
+@pytest.mark.parametrize("repeated_match", [False, True])
+def test_codex_served_model_uses_the_matching_native_turn(tmp_path: Path, monkeypatch,
+                                                          repeated_match: bool) -> None:
+    session_id = "018cc251-f400-7000-8000-000000000000"
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    # The UUID's date locates the rollout even when a session is resumed long
+    # after its creation.
+    sessions = tmp_path / "codex" / "sessions" / "2024" / "01" / "01"
+    sessions.mkdir(parents=True)
+    usage = {"input_tokens": 13, "cached_input_tokens": 1,
+             "output_tokens": 8, "reasoning_output_tokens": 2}
+    first_call = {"input_tokens": 5, "cached_input_tokens": 1,
+                  "output_tokens": 2, "reasoning_output_tokens": 0}
+    second_call = {"input_tokens": 8, "cached_input_tokens": 0,
+                   "output_tokens": 6, "reasoning_output_tokens": 2}
+
+    def native_turn(turn_id: str, model: str, answer: str):
+        return [
+            {"type": "event_msg", "payload": {"type": "task_started", "turn_id": turn_id}},
+            {"type": "turn_context", "payload": {"turn_id": turn_id, "model": model}},
+            {"type": "event_msg", "payload": {"type": "token_count", "info": {
+                "last_token_usage": first_call,
+            }}},
+            {"type": "event_msg", "payload": {"type": "token_count", "info": {
+                "last_token_usage": second_call,
+            }}},
+            {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": turn_id,
+                                               "last_agent_message": answer}},
+        ]
+
+    _write(sessions, f"rollout-2024-01-01T00-00-00-{session_id}.jsonl", _stream(
+        {"type": "session_meta", "payload": {"id": session_id, "session_id": session_id}},
+        *native_turn("previous", "gpt-older", "Reviewed." if repeated_match else "Previous turn."),
+        *native_turn("current", "gpt-effective", "Reviewed."),
+    ))
+    stdout = _write(tmp_path, "stdout", _stream(
+        {"type": "thread.started", "thread_id": session_id},
+        {"type": "item.completed", "item": {"type": "agent_message", "text": "Reviewed."}},
+        {"type": "turn.completed", "usage": usage},
+    ))
+    result = harnesses.inspect("codex", stdout, _write(tmp_path, "stderr", ""), exit_code=0)
+    assert result.model == (None if repeated_match else "gpt-effective")
+    assert result.as_dict().get("model_source") == (None if repeated_match else "codex native turn_context")
+
+
 def test_codex_argv_can_read_prompt_from_stdin(tmp_path: Path) -> None:
     adapter = harnesses.get("codex")
     request = _request(tmp_path, prompt="a large evidence packet", prompt_via_stdin=True, allow_unsafe=False)
