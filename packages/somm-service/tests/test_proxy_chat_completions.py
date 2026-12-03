@@ -416,14 +416,18 @@ def test_adaptive_simple_fallback_records_served_model_and_reason(tmp_path, monk
     assert json.loads(calls[0]["routing_json"])["reason"] == "weekly_quota_conservation"
 
 
-def test_subscription_proxy_bypasses_api_dollar_cap_without_losing_provenance(tmp_path):
+@pytest.mark.parametrize("cached_tokens", [None, 0, 1024])
+def test_subscription_proxy_bypasses_api_dollar_cap_without_losing_provenance(tmp_path, cached_tokens):
     from somm.providers.chatgpt import chat_completion
     from somm_core.read import search_calls
     cfg = _cfg(tmp_path, fail_closed=True)
     repo = Repository(cfg.db_path)
     repo.register_workload(name="seat", project=cfg.project, budget_cap_usd_daily=0)
     app = create_app(cfg)
-    answer = chat_completion({"id": "r1", "model": "served-model", "output": []})
+    usage = {"input_tokens": 1915, "output_tokens": 5}
+    if cached_tokens is not None:
+        usage["input_tokens_details"] = {"cached_tokens": cached_tokens}
+    answer = chat_completion({"id": "r1", "model": "served-model", "output": [], "usage": usage})
     with TestClient(app) as client, patch("somm.providers.chatgpt.ChatGPTProvider.complete_chat", return_value=answer):
         response = client.post("/v1/chat/completions", json={"model": "chatgpt/requested-model",
             "messages": [{"role": "user", "content": "hi"}]},
@@ -432,6 +436,8 @@ def test_subscription_proxy_bypasses_api_dollar_cap_without_losing_provenance(tm
     call = repo.get_call(search_calls(cfg.db_path, cfg.project)[0]["id"])
     assert call.model == "served-model" and call.cost_kind == "included"
     assert call.cost_usd == 0 and call.cost_source == "chatgpt-subscription"
+    assert call.tokens_in == 1915
+    assert call.cache_tokens_in == cached_tokens
 
 
 def test_routing_preview_requires_auth_and_does_not_run_inference(tmp_path, monkeypatch):

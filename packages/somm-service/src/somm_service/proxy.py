@@ -45,7 +45,7 @@ from somm.errors import (
 )
 from somm_core import Outcome, cost_for_call
 from somm_core.models import Call
-from somm_core.parse import stable_hash
+from somm_core.parse import extract_cache_tokens, stable_hash
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
@@ -966,6 +966,7 @@ async def chat_completions_endpoint(request: Request) -> JSONResponse:
     basis, kind, accuracy, source, version = cost_provenance(
         repo, provider, model_only, reported=False, source=None,
     )
+    cache_tokens_in, cache_tokens_out = extract_cache_tokens(response_body)
     response_text_for_hash = ""
     if response_body is not None:
         for choice in response_body.get("choices", []):
@@ -984,6 +985,8 @@ async def chat_completions_endpoint(request: Request) -> JSONResponse:
         model=model_only,
         tokens_in=tokens_in,
         tokens_out=tokens_out,
+        cache_tokens_in=cache_tokens_in,
+        cache_tokens_out=cache_tokens_out,
         latency_ms=latency_ms,
         cost_usd=cost_usd,
         outcome=outcome,
