@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -120,7 +122,6 @@ def test_embed_telemetry_row_lands_in_calls_db(tmp_path):
     finally:
         llm.close()
 
-    import sqlite3
     db_path = cfg.db_dir / "calls.sqlite"
     assert db_path.exists()
     rows = sqlite3.connect(db_path).execute(
@@ -136,6 +137,50 @@ def test_embed_telemetry_row_lands_in_calls_db(tmp_path):
     assert tokens_in > 0
 
 
+@pytest.mark.parametrize(
+    "endpoint, reason, expected",
+    [
+        ("http://127.0.0.1:18185", "gpu_busy", True),
+        ("https://other.example:18185", "gpu_busy", False),
+        ("http://127.0.0.1:18185", "arbitrary_upstream_text", False),
+    ],
+)
+def test_embed_keeps_allowlisted_harbor_placement_with_native_timings(
+    tmp_path, endpoint, reason, expected
+):
+    class PlacementOllama(FakeOllamaProvider):
+        base_url = endpoint
+
+        def embed(self, request):
+            response = super().embed(request)
+            response.raw = {
+                "total_duration": 5,
+                "harbor_placement": {
+                    "schema": "harbor.embedding-placement/v1",
+                    "lane": "cpu",
+                    "reason": reason,
+                    "queued": False,
+                    "unexpected": "do not retain",
+                },
+            }
+            return response
+
+    cfg = _tmp_config(tmp_path)
+    llm = SommLLM(config=cfg, providers=[PlacementOllama()])
+    try:
+        result = llm.embed("payload", workload="vault_tiling")
+    finally:
+        llm.close()
+    with sqlite3.connect(cfg.db_dir / "calls.sqlite") as db:
+        (routing,) = db.execute(
+            "SELECT routing_json FROM calls WHERE id=?", (result.call_id,)
+        ).fetchone()
+    evidence = {"ollama_timing_ns": {"total_duration": 5}}
+    if expected:
+        evidence["harbor_embedding_placement"] = {"lane": "cpu", "reason": reason, "queued": False}
+    assert json.loads(routing) == evidence
+
+
 def test_embed_failure_telemetry_row_carries_error_detail(tmp_path):
     cfg = _tmp_config(tmp_path)
     fake = FakeOllamaProvider(fail=ValueError("bad input"))
@@ -146,7 +191,6 @@ def test_embed_failure_telemetry_row_carries_error_detail(tmp_path):
     finally:
         llm.close()
 
-    import sqlite3
     db_path = cfg.db_dir / "calls.sqlite"
     rows = sqlite3.connect(db_path).execute(
         "SELECT outcome, error_kind, error_detail FROM calls"

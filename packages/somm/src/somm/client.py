@@ -23,6 +23,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from somm_core import EmbedResult, Outcome, SommResult, cost_for_call
 from somm_core.config import Config
@@ -980,6 +981,33 @@ def _ollama_timings(raw: dict | None) -> dict[str, int]:
         for name in ("total_duration", "load_duration", "prompt_eval_duration", "eval_duration")
         if type(value := raw.get(name)) is int and value >= 0
     }
+
+
+def _harbor_embedding_placement(raw: dict | None, endpoint: str) -> dict[str, str | bool]:
+    """Accept bounded placement evidence from Harbor's loopback embedding lane."""
+    if not isinstance(endpoint, str) or not raw:
+        return {}
+    if not isinstance(placement := raw.get("harbor_placement"), dict):
+        return {}
+    try:
+        url = urlsplit(endpoint)
+        if url.scheme != "http" or url.hostname != "127.0.0.1" or url.username is not None:
+            return {}
+    except ValueError:
+        return {}
+    if placement.get("schema") != "harbor.embedding-placement/v1":
+        return {}
+    lane, reason, queued = (placement.get(field) for field in ("lane", "reason", "queued"))
+    if not isinstance(reason, str) or type(queued) is not bool:
+        return {}
+    if lane == "gpu" and reason == "gpu_admitted":
+        return {"lane": "gpu", "reason": reason, "queued": queued}
+    if lane == "cpu" and reason in {
+        "gpu_busy", "gpu_cooling_down", "gpu_wrong_model", "gpu_headroom",
+        "gpu_target_changed", "gpu_probe_unavailable",
+    }:
+        return {"lane": "cpu", "reason": reason, "queued": queued}
+    return {}
 
 
 def _format_error_detail(exc: Exception, provider: str, model: str | None) -> str:
@@ -2694,9 +2722,16 @@ class SommLLM:
             reported=short_circuit is not None,
             source=short_circuited,
         )
-        timings = _ollama_timings(raw_out) if short_circuit is None else {}
+        routing: dict[str, Any] = {}
+        if short_circuit is None:
+            if timings := _ollama_timings(raw_out):
+                routing["ollama_timing_ns"] = timings
+            if placement := _harbor_embedding_placement(
+                raw_out, getattr(provider_obj, "base_url", ""),
+            ):
+                routing["harbor_embedding_placement"] = placement
         call = Call(
-            routing_json=json.dumps({"ollama_timing_ns": timings}) if timings else None,
+            routing_json=json.dumps(routing) if routing else None,
             id=call_id,
             ts=ts,
             project=self.config.project,
