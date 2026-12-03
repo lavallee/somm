@@ -46,6 +46,51 @@ def test_codex_without_a_home_is_empty(tmp_path):
     assert V.codex_readings(tmp_path / "missing") == []
 
 
+def test_codex_explicit_refresh_prefers_live_reset_to_stale_exhaustion(tmp_path, monkeypatch, capsys):
+    from somm.cli import main
+
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    monkeypatch.chdir(tmp_path)
+    _write(tmp_path / "codex/sessions/a.jsonl", [_event("2026-11-13T09:49:18Z", 100)])
+    monkeypatch.setattr(V.time, "time", lambda: 1794980000)
+    monkeypatch.setattr("somm.codex_account.account_rpc", lambda method, **_kwargs: {
+        "rateLimits": {
+            "limitId": "codex", "planType": "pro",
+            "primary": {"windowDurationMins": 10080, "usedPercent": 0, "resetsAt": 1794986000},
+            "secondary": {"windowDurationMins": 300, "usedPercent": True, "resetsAt": 1794984000},
+            "credits": {"balance": "9.5", "ignored_account_data": "private"},
+        },
+        "rateLimitsByLimitId": {"another-product": {
+            "primary": {"windowDurationMins": 300, "usedPercent": 99, "resetsAt": 1794984000},
+        }},
+    })
+    main(["plans", "--windows-only"])
+    [passive] = json.loads(capsys.readouterr().out)["vendor"]
+    assert passive["used_pct"] == 100 and passive["source"] == "codex session log"
+
+    main(["plans", "--windows-only", "--refresh-codex"])
+    [live] = json.loads(capsys.readouterr().out)["vendor"]
+    assert live["window"] == "7d" and live["used_pct"] == 0
+    assert live["source"] == "codex account RPC"
+    assert live["resets_at"] != passive["resets_at"]
+    assert live["credits_balance"] == "9.5"
+    assert "private" not in json.dumps(live)
+
+
+def test_failed_codex_refresh_preserves_session_timestamp(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    _write(tmp_path / "sessions/a.jsonl", [_event("2026-11-13T09:49:18Z", 100)])
+
+    def unavailable():
+        raise TimeoutError("Codex account RPC timed out")
+
+    monkeypatch.setattr(V, "live_codex_readings", unavailable)
+    [row] = V.vendor_readings({}, refresh_codex=True)
+    assert row["used_pct"] == 100 and row["source"] == "codex session log"
+    assert row["observed_at"] == "2026-11-13T09:49:18Z"
+    assert row["live_refresh"] == "unavailable"
+
+
 def test_minimax_needs_a_key_and_reports_both_windows(monkeypatch):
     assert V.minimax_readings({}) == []
     import somm.providers.minimax as m
@@ -163,7 +208,11 @@ def test_plans_windows_only_avoids_balance_and_spend_queries(tmp_path, monkeypat
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("SOMM_PLANS_PATH", str(plans))
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(V, "vendor_readings", lambda: [{"provider":"example", "window":"7d"}])
+    def passive_vendor(*, refresh_codex):
+        assert not refresh_codex
+        return [{"provider": "example", "window": "7d"}]
+
+    monkeypatch.setattr(V, "vendor_readings", passive_vendor)
     def forbidden(*_, **__):
         pytest.fail("the window projection queried balances or spending")
     monkeypatch.setattr(V, "balances", forbidden)
