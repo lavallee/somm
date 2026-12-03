@@ -114,6 +114,12 @@ class SommBadRequest(SommFatalError):
     code = "SOMM_PROVIDER_BAD_REQUEST"
 
 
+class SommInputTooLong(SommBadRequest):
+    """The provider rejected the input because it exceeds the model context."""
+
+    code = "SOMM_PROVIDER_INPUT_TOO_LONG"
+
+
 MODEL_NOT_FOUND_COOLDOWN_S = 3600.0
 """Base cooldown for a (provider, model) slot the provider says it does not
 serve. A withdrawn model does not come back in seconds; the router's

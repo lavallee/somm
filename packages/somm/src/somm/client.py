@@ -2526,6 +2526,7 @@ class SommLLM:
         model: str | None = None,
         session_id: str | None = None,
         parent_call_id: str | None = None,
+        timeout: float | None = None,
     ) -> EmbedResult:
         """Compute one embedding via local ollama. v1 forces ollama with
         no fallback chain (caller asked for "force ollama, no fallbacks").
@@ -2542,11 +2543,15 @@ class SommLLM:
                       mode; raises in strict mode (mirrors generate()).
             model: ollama embed model. Defaults to `nomic-embed-text` via
                    the ollama provider's `default_embed_model`.
+            timeout: per-request provider HTTP timeout in seconds.
 
         Returns:
             EmbedResult. On failure, `embedding=[]` and `outcome != OK`;
             inspect `error_detail` for the operator-friendly description.
         """
+        if timeout is not None and not (0 < timeout < float("inf")):
+            raise ValueError("embedding timeout must be positive and finite")
+
         wl = self.repo.workload_by_name(workload, self.config.project)
         if wl is None:
             if self.config.mode == "strict":
@@ -2590,7 +2595,7 @@ class SommLLM:
         latency_ms = 0
         raw_out: dict | None = None
 
-        req = SommEmbedRequest(text=text, model=model)
+        req = SommEmbedRequest(text=text, model=model, timeout_s=timeout)
         short_circuit: hooks.ShortCircuit | None = None
         short_circuited: str | None = None
         if hooks.has_hooks(hooks.PRE_CALL):
@@ -2611,7 +2616,7 @@ class SommLLM:
             text = ctx.prompt
             model = ctx.model
             actual_model = model or provider_obj.default_embed_model
-            req = SommEmbedRequest(text=text, model=model)
+            req = SommEmbedRequest(text=text, model=model, timeout_s=timeout)
             if short_circuit is not None:
                 short_circuited = short_circuit.source or short_circuit.provider or "hook"
 
@@ -2718,6 +2723,7 @@ class SommLLM:
         model: str | None = None,
         session_id: str | None = None,
         parent_call_id: str | None = None,
+        timeout: float | None = None,
     ) -> EmbedResult:
         """Await :meth:`embed` without blocking the caller's event loop.
 
@@ -2748,6 +2754,7 @@ class SommLLM:
             model=model,
             session_id=session_id,
             parent_call_id=parent_call_id,
+            timeout=timeout,
         )
 
     # ------------------------------------------------------------------
