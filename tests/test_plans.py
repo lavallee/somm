@@ -260,25 +260,28 @@ def _governor(decisions: dict):
 
 
 def test_router_gate_orders_and_drops():
+    from somm.providers.base import SommRequest
     from somm.routing import Router
 
     r = Router.__new__(Router)
     r.plan_governor = _governor({"minimax": "defer", "claude-cli": "block"})
     chain = [_P("minimax"), _P("ollama"), _P("claude-cli"), _P("gemini")]
-    out = r._apply_plan_governor(chain)
+    out = list(r._paced_candidates(chain, SommRequest(prompt="test"), []))
     assert [p.name for p in out] == ["ollama", "gemini", "minimax"]
 
 
 def test_router_gate_none_is_passthrough():
+    from somm.providers.base import SommRequest
     from somm.routing import Router
 
     r = Router.__new__(Router)
     r.plan_governor = None
     chain = [_P("a"), _P("b")]
-    assert r._apply_plan_governor(chain) == chain
+    assert list(r._paced_candidates(chain, SommRequest(prompt="test"), [])) == chain
 
 
 def test_router_gate_survives_broken_governor():
+    from somm.providers.base import SommRequest
     from somm.routing import Router
 
     class Boom:
@@ -288,7 +291,7 @@ def test_router_gate_survives_broken_governor():
     r = Router.__new__(Router)
     r.plan_governor = Boom()
     chain = [_P("a")]
-    assert r._apply_plan_governor(chain) == chain
+    assert list(r._paced_candidates(chain, SommRequest(prompt="test"), [])) == chain
 
 
 # ---------------------------------------------------------------------------
