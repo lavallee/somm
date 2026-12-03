@@ -198,6 +198,8 @@ pace ("metered plan 62% used, pace 1.3x"). Metered rows only count calls
 made through somm; a subscription shared with interactive use can be fuller
 than they show. `somm plans` also prints the vendor's own percentage where one
 can be read (MiniMax's plan endpoint; Codex's session logs), and
+Use `somm plans --windows-only --refresh-codex` to refresh the active login's quota without a model turn. A failed probe retains the passive session timestamp. For Claude, `SOMM_CLAUDE_QUOTA_RECEIPT` selects a finished Fab attempt from a verified seat. The matching start receipt bounds the observation time. A vendor rejection or overage is a routing hold.
+
 `somm plans --json` carries it under `vendor`, and prepaid pay-as-you-go balances (DeepSeek, OpenRouter, RunPod, Vast.ai) under `balances`, and calls refused for lack of credit under `credit_refusals` (the only signal for vendors without a balance API, such as TypeSafe). Trust the vendor figure; a payg provider at or below zero balance will refuse calls whatever its budget says. Don't aim a new high-volume
 workload at a metered provider that's already over pace — the router
 will deprioritize it anyway. The `claude-cli`/`codex-cli` seat providers
@@ -237,7 +239,7 @@ with cross-project decision memory.
   (`StreamStart`, `TextDelta`, `ToolCallDelta`, `ReasoningDelta`, and a final
   `StreamDone` with the recorded result and real usage when the provider
   reports it).
-- `llm.embed(text, workload=...)` for embeddings (telemetry row like
+- `llm.embed(text, workload=..., timeout=...)` for embeddings (telemetry row like
   any call).
 - **Structured output** is `llm.generate_structured(...)` (rule 5).
   `extract_structured` is its older, schema-less form that returns a
