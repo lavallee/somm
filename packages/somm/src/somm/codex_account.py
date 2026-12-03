@@ -1,6 +1,8 @@
 """Subscription metadata via supported Codex RPC; Codex owns its credentials."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
 import queue
@@ -14,13 +16,23 @@ from somm.providers._cli_bin import resolve_cli_binary
 
 
 def account_rpc(method: str, *, binary: str | None = None, timeout: float = 15) -> dict:
+    """Run one supported read after initializing the native app-server."""
+    return _account_reads(((method, {"limit": 100} if method == "model/list" else {}),),
+                          binary=binary, timeout=timeout)[0]
+
+
+def _account_reads(
+    methods: tuple[tuple[str, dict], ...], *, binary: str | None = None, timeout: float,
+) -> list[dict]:
     if binary is None:
         lookup = resolve_cli_binary("codex", explicit=os.environ.get("SOMM_CODEX_BIN"), env_var="SOMM_CODEX_BIN")
         if not lookup.found:
             raise RuntimeError("Codex CLI is not installed")
         binary = lookup.path
+    child_env = {key: value for key, value in os.environ.items()
+                 if key not in {"SOMM_CODEX_ACCOUNT_SCOPE_KEY", "SOMM_CLAUDE_ACCOUNT_SCOPE_KEY"}}
     proc = subprocess.Popen([binary, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, text=True, bufsize=1)
+                            stderr=subprocess.DEVNULL, text=True, bufsize=1, env=child_env)
     received: queue.Queue = queue.Queue()
 
     def reader():
@@ -59,7 +71,7 @@ def account_rpc(method: str, *, binary: str | None = None, timeout: float = 15) 
     try:
         call(1, "initialize", {"clientInfo": {"name": "somm", "version": "1"}})
         send({"method": "initialized"})
-        return call(2, method, {"limit": 100} if method == "model/list" else {})
+        return [call(i, name, params) for i, (name, params) in enumerate(methods, 2)]
     finally:
         proc.terminate()
         try:
@@ -71,6 +83,38 @@ def account_rpc(method: str, *, binary: str | None = None, timeout: float = 15) 
             if pipe:
                 pipe.close()
         thread.join(timeout=1)
+
+
+_SCOPE_PREFIX = "codex-seat-hmac-sha256/v1:"
+_PERSONAL_PLANS = frozenset({"plus", "pro"})
+
+
+def scoped_rate_limits(key: str, *, timeout: float) -> tuple[dict, str | None]:
+    """Bind a rate-limits response to a stable personal user on one connection."""
+    before, limits, after = _account_reads((
+        ("account/read", {"refreshToken": False}),
+        ("account/rateLimits/read", {}),
+        ("account/read", {"refreshToken": False}),
+    ), timeout=timeout)
+
+    def personal_identity(snapshot):
+        if not isinstance(snapshot, dict):
+            return None
+        user_id = snapshot.get("userId")
+        account = snapshot.get("account")
+        if (not isinstance(user_id, str) or not user_id.strip()
+                or not isinstance(account, dict) or account.get("type") != "chatgpt"
+                or account.get("planType") not in _PERSONAL_PLANS or account.get("workspaceName")):
+            return None
+        return user_id, account["planType"]
+
+    identity = personal_identity(before)
+    if (identity is None or identity != personal_identity(after) or len(key.encode()) < 32
+            or os.environ.get("OPENAI_API_KEY") or os.environ.get("CODEX_API_KEY")):
+        return limits, None
+    # The plan can change without the personal seat changing.
+    digest = hmac.new(key.encode(), b"codex-personal-seat/v1\x00" + identity[0].encode(), hashlib.sha256)
+    return limits, _SCOPE_PREFIX + digest.hexdigest()
 
 
 def codex_rate_limit_roots(result: dict) -> list[dict]:
