@@ -16,6 +16,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   and conservatively timestamps the observation at attempt start.
 
 ### Fixed
+- Codex attempt inspection identifies the model from a unique matching native
+  turn when the session, final response, and token totals agree.
 - Ollama embedding calls accept a per-request HTTP timeout and record context
   length rejections as `SommInputTooLong`, including legacy HTTP 500 responses.
 

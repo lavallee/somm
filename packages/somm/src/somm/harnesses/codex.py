@@ -3,8 +3,8 @@
 ``codex exec --json`` emits ``thread.started`` (thread id), ``item.*`` events,
 and ``turn.completed`` / ``turn.failed``. ``turn.completed.usage`` carries
 ``input_tokens``, ``cached_input_tokens``, ``output_tokens`` and
-``reasoning_output_tokens``. Codex does not report the served model or a
-cost; both stay ``None`` rather than being guessed from the request.
+``reasoning_output_tokens``. Where retained native turn evidence matches
+the capture, it identifies the model selected by the native harness.
 """
 
 from __future__ import annotations
@@ -19,10 +19,12 @@ from .base import (
     HarnessCapabilityError,
     HarnessOutcome,
     HarnessRequest,
+    HarnessResult,
     classify_error_text,
     iter_json_events,
     read_capture,
 )
+from .codex_capture import native_turn_model
 
 
 class CodexHarness(BaseHarness):
@@ -121,6 +123,23 @@ class CodexHarness(BaseHarness):
             ):
                 final = item["text"]
         return final.strip()
+
+    def inspect(
+        self,
+        stdout_path: Path,
+        stderr_path: Path,
+        *,
+        exit_code: int | None = None,
+        correlation_id: str | None = None,
+        duration_ms: int | None = None,
+    ) -> HarnessResult:
+        result = super().inspect(stdout_path, stderr_path, exit_code=exit_code,
+                                 correlation_id=correlation_id, duration_ms=duration_ms)
+        if result.session_id and (result.terminal_event or {}).get("type") == "turn.completed":
+            model = native_turn_model(stdout_path, result.session_id, result.final_text, result.usage)
+            if model is not None:
+                return replace(result, model=model, model_source="codex native turn_context")
+        return result
 
     def parse_usage(self, path: Path, terminal: dict | None) -> dict:
         usage = super().parse_usage(path, terminal)
