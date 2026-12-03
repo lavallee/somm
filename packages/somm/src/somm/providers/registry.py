@@ -64,6 +64,7 @@ def _ollama(config: Config, tracker: Any) -> SommProvider | None:
         timeout=config.http_timeout,
         enable_think=config.ollama_think,
         keep_alive=config.ollama_keep_alive,
+        keep_alive_by_model=config.ollama_keep_alive_by_model,
     )
 
 
