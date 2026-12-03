@@ -17,6 +17,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   older calls.
 - `generate_structured` and `agenerate_structured` accept `correlation_id`,
   which stamps every attempt, retries included.
+- `somm.spend_reservation.SpendReservations`: an opt-in, operator-provisioned
+  ledger that reserves a bounded USD charge atomically before dispatch, with
+  expiry, counterparty and per-action ceilings, and replay by request ID. See
+  `docs/spend-reservations.md`.
 
 ### Fixed
 - OpenCode harness: a structured `provider.quota` / plan-limit `error` event (e.g. MiniMax "Token Plan usage limit reached (2056)", OpenCode "Free usage limit reached") is now `budget_exhausted` when no reset is stated and `rate_limit` (with `retry_after_s`) when one is, mirroring claude-cli seat limits. Previously it scanned as a bare `rate_limit` with no delay, or `failed` when it arrived after a `tool-calls` step, so runners retried a dead plan in seconds.
