@@ -13,7 +13,10 @@ import math
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
+from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 
 from .base import (
@@ -21,6 +24,7 @@ from .base import (
     HarnessCapabilities,
     HarnessOutcome,
     HarnessRequest,
+    HarnessResult,
     classify_error_text,
     iter_json_events,
     read_capture,
@@ -94,11 +98,53 @@ class OpenCodeHarness(BaseHarness):
             # 2.x removed --dir and runs in the process working directory.
             argv.extend(["--dir", request.resolved_cwd()])
         argv.extend(str(arg) for arg in request.extra)
-        # `--` ends option parsing, so a prompt starting with "-" is the
-        # message, not a flag (2.x verified: the value after `--` is taken as a
-        # positional; 1.x uses yargs, which treats `--` the same way).
-        argv.extend(["--", request.prompt])
+        if not v2:
+            argv.extend(["--", request.prompt])
         return argv
+
+    def stdin_data(self, request: HarnessRequest) -> str | None:
+        # OpenCode 2.2.5 duplicates the prompt when passed after `--`.
+        if _uses_v2_cli(request.resolved_executable(self.executable)):
+            return request.prompt
+        return super().stdin_data(request)
+
+    def inspect(
+        self,
+        stdout_path: Path,
+        stderr_path: Path,
+        **kwargs,
+    ) -> HarnessResult:
+        result = super().inspect(stdout_path, stderr_path, **kwargs)
+        if result.model:
+            return result
+        model = self._native_message_model(result.terminal_event)
+        if model:
+            return replace(result, model=model, model_source="opencode native assistant message")
+        return result
+
+    @staticmethod
+    def _native_message_model(terminal: dict | None) -> str | None:
+        if not terminal or terminal.get("type") != "step_finish":
+            return None
+        part = terminal.get("part")
+        session = terminal.get("sessionID")
+        message = part.get("messageID") if isinstance(part, dict) else None
+        if not isinstance(session, str) or not session or not isinstance(message, str) or not message:
+            return None
+        data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+        database = (data / "opencode" / "opencode.db").absolute()
+        try:
+            with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=0.1)) as conn:
+                row = conn.execute(
+                    """SELECT json_extract(data, '$.model.providerID'), json_extract(data, '$.model.id')
+                       FROM session_message WHERE id = ? AND session_id = ? AND type = 'assistant'""",
+                    (message, session),
+                ).fetchone()
+        except sqlite3.Error:
+            return None
+        if row and all(isinstance(value, str) and value for value in row):
+            return "/".join(row)
+        return None
 
     @staticmethod
     def parse_terminal(path: Path) -> dict | None:
