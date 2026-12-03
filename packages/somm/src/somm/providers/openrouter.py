@@ -1,7 +1,7 @@
 """OpenRouter provider — the OpenAI-compatible base plus a free-tier roster.
 
 OpenRouter speaks the OpenAI chat-completions wire format, so request shaping
-(messages, tools, tool_choice, response_format, reasoning_effort), status
+(messages, tools, tool_choice, response_format), status
 classification, think-stripping, and usage parsing all come from
 :class:`OpenAICompatProvider`. This adapter adds what is specific to
 OpenRouter:
@@ -89,6 +89,10 @@ class OpenRouterProvider(OpenAICompatProvider):
 
     def _build_payload(self, request: SommRequest, model: str) -> dict:
         payload = super()._build_payload(request, model)
+        # OpenRouter uses a nested reasoning object. Some upstreams expose
+        # only this object, so a generic top-level effort may be ignored.
+        if (effort := payload.pop("reasoning_effort", None)) is not None:
+            payload["reasoning"] = {"enabled": False} if effort == "none" else {"effort": effort}
         # OpenRouter now returns usage (with `cost`) on every response; the
         # flag is a no-op there but still turns it on for older gateways that
         # speak the same wire format. The base records `usage.cost` as a
