@@ -3614,6 +3614,7 @@ class SommLLM:
         long_context: bool = False,
         session_id: str | None = None,
         parent_call_id: str | None = None,
+        correlation_id: str | None = None,
     ):
         """Ask a decision model several named questions about ``text`` in one request.
 
@@ -3630,6 +3631,7 @@ class SommLLM:
             self, text, questions=questions, workload=workload, context=context,
             min_p=min_p, model=model, timeout=timeout, long_context=long_context,
             session_id=session_id, parent_call_id=parent_call_id,
+            correlation_id=correlation_id,
         )
 
 

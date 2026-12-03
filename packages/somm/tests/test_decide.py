@@ -376,7 +376,7 @@ def test_decide_many_preserves_structured_type_safe_wire(make_llm, monkeypatch):
     llm = make_llm(TypeSafeProvider(api_key="fixture"))
     out = llm.decide_many(
         state, questions={name: {"wire": value, "min_p": 0.98} for name, value in questions.items()},
-        model="jev-1.14.0", workload="triage", timeout=1.5,
+        model="jev-1.14.0", workload="triage", timeout=1.5, correlation_id="socket-run",
     )
     assert seen == [{"model": "jev-1.14.0", "state": state, "questions": questions}]
     assert out["same_event"].label == "DIFFERENT" and not out["same_event"].abstained
@@ -384,6 +384,7 @@ def test_decide_many_preserves_structured_type_safe_wire(make_llm, monkeypatch):
     assert out["same_event"].call_id == out["roundup"].call_id
     row = _row(llm, out["same_event"].call_id)
     assert (row.kind, row.provider, row.model, row.tokens_in) == ("decide", "typesafe", "jev-1.14.0", 600)
+    assert row.correlation_id == "socket-run"
     llm._writer.flush()
     assert len(search_calls(llm.repo.db_path, "decide_test", workload="triage")) == 1
 

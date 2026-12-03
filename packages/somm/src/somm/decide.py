@@ -214,6 +214,7 @@ def _ledgered(
     send: Callable[[Any, str], Any],
     read: Callable[[Any], dict],
     fill: Callable[[Call, dict], None],
+    correlation_id: str | None = None,
 ) -> tuple[Call, dict]:
     """Admit, send, and record one decide request as one ``calls`` row.
 
@@ -238,7 +239,8 @@ def _ledgered(
                             workload=workload, context="decide()")
     except SommPrivacyViolation as exc:
         llm._record_refusal(wl, workload, exc, model=want, prompt_hash=prompt_hash,
-                            session_id=session_id, parent_call_id=parent_call_id, mode="pinned")
+                            session_id=session_id, parent_call_id=parent_call_id, mode="pinned",
+                            correlation_id=correlation_id)
         raise
     llm._enforce_budget(wl)
 
@@ -281,7 +283,7 @@ def _ledgered(
         error_detail=None if error is None else _format_error_detail(error, provider.name, served),
         prompt_hash=prompt_hash,
         response_hash=stable_hash(json.dumps(resp.answer, sort_keys=True) if resp else ""),
-        correlation_id=hooks.current_correlation_id(),
+        correlation_id=correlation_id if correlation_id is not None else hooks.current_correlation_id(),
         call_site=hooks.current_call_site(),
         client_version=VERSION,
         session_id=session_id,
@@ -386,6 +388,7 @@ def decide_many(
     long_context: bool = False,
     session_id: str | None = None,
     parent_call_id: str | None = None,
+    correlation_id: str | None = None,
 ) -> dict[str, DecisionResult]:
     """See ``SommLLM.decide_many``."""
     if not isinstance(questions, dict) or not questions:
@@ -436,6 +439,7 @@ def decide_many(
             state, wire, model=want, timeout=timeout, long_context=long_context),
         read=read,
         fill=fill,
+        correlation_id=correlation_id,
     )
     return {
         name: _result(llm, call, asked[name][0], t, t["abstained"], name)
