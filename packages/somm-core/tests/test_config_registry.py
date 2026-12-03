@@ -71,3 +71,22 @@ def test_suite_never_resolves_the_real_global_ledger():
     from somm_core.config import Config
 
     assert Path.home() / ".somm" not in Config().global_db_path.parents
+
+
+def test_workspace_writeback_skips_an_unbound_default_registry(tmp_path, monkeypatch):
+    ledger, cwd = _registered_ledger(tmp_path, monkeypatch, project="default")
+    assert load(cwd=cwd).db_path == ledger.resolve()
+    assert load(cwd=cwd, allow_unbound_registry=False).db_path == cwd / ".somm" / "calls.sqlite"
+    assert load(project="default", cwd=cwd, allow_unbound_registry=False).db_path == ledger.resolve()
+
+    monkeypatch.setenv("SOMM_PROJECT", "default")
+    assert load(cwd=cwd, allow_unbound_registry=False).db_path == ledger.resolve()
+    monkeypatch.delenv("SOMM_PROJECT")
+    (cwd / "pyproject.toml").write_text('[tool.somm]\nproject = "default"\n')
+    assert load(cwd=cwd, allow_unbound_registry=False).db_path == ledger.resolve()
+
+    (cwd / "pyproject.toml").unlink()
+    (cwd / ".somm").mkdir()
+    assert load(cwd=cwd, allow_unbound_registry=False).db_path == cwd / ".somm" / "calls.sqlite"
+    monkeypatch.setenv("SOMM_DB_DIR", str(tmp_path / "custom"))
+    assert load(cwd=cwd, allow_unbound_registry=False).db_path == tmp_path / "custom" / "calls.sqlite"
