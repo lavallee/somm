@@ -20,6 +20,7 @@ their constraint is rate limits, which cooldowns already handle.
 
 from __future__ import annotations
 
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -27,6 +28,24 @@ from pathlib import Path
 from somm_core.plans import LimitStatus, Plan, limit_statuses, plan_for
 
 Decision = str  # 'ok' | 'defer' | 'block'
+
+_warned_plan_pace: set[str] = set()
+
+
+def _warn_if_off_pace(status: LimitStatus) -> None:
+    if status.state == "ok" or status.provider in _warned_plan_pace:
+        return
+    _warned_plan_pace.add(status.provider)
+    try:
+        print(
+            f"[somm] {status.provider} plan {status.plan_name or '(metered)'}: "
+            f"{status.used_pct:.0f}% of {status.limit.window} {status.limit.unit} quota used "
+            f"with {100 - status.elapsed_pct:.0f}% of the window left "
+            f"(pace {status.pace_ratio:.1f}x) — see `somm plans`.",
+            file=sys.stderr,
+        )
+    except (OSError, ValueError):
+        pass
 
 
 class PlanGovernor:
@@ -68,6 +87,7 @@ class PlanGovernor:
             return "ok"
         worst: Decision = "ok"
         for st in self.statuses(provider):
+            _warn_if_off_pace(st)
             if st.state == "exhausted":
                 return "block" if plan.enforce else "defer"
             if st.state == "over_pace":
