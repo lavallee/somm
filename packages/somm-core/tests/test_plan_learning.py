@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import sqlite3
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 from somm_core.models import Call, Outcome
 from somm_core.plans import (
+    Plan,
     PlanLimit,
     learn_observed_limits,
+    limit_statuses,
     load_plans,
     observed_ceilings,
     usage_in_window,
@@ -78,6 +82,28 @@ def test_plan_usage_excludes_foreign_imports(tmp_path):
     )
 
     assert used == 100
+
+
+def test_quota_snapshot_reads_each_legacy_or_current_ledger_once(tmp_path):
+    now = datetime.now(UTC)
+    current = Repository(tmp_path / "current #1.sqlite")
+    current.write_call(_call("local", now, tokens=100, outcome=Outcome.OK))
+    imported = _call("imported", now, tokens=900, outcome=Outcome.OK)
+    imported.budget_eligible = False
+    current.write_call(imported)
+
+    legacy = tmp_path / "legacy.sqlite"
+    with sqlite3.connect(legacy) as conn:
+        conn.execute("CREATE TABLE calls (provider TEXT, ts TEXT, tokens_in INTEGER, tokens_out INTEGER)")
+        conn.execute("INSERT INTO calls VALUES ('claude_cli', ?, 4, 6)", (now.isoformat(),))
+    plans = {"claude-cli": Plan(provider="claude-cli", mode="metered", limits=[
+        PlanLimit(window="5h", quota=10, unit="requests"),
+        PlanLimit(window="7d", quota=500, unit="tokens_total"),
+    ])}
+    with patch("somm_core.plans.sqlite3.connect", wraps=sqlite3.connect) as connect:
+        status = limit_statuses([current.db_path, legacy, tmp_path / "missing.sqlite"], plans, now=now)
+    assert connect.call_count == 3
+    assert [limit.used for limit in status] == [2, 110]
 
 
 def test_learn_observed_limits_writes_parseable_plans_toml(tmp_path):
