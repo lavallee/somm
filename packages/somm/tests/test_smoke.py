@@ -7,11 +7,9 @@ path (skipped if ollama is down).
 
 from __future__ import annotations
 
-import os
 from datetime import UTC
 from pathlib import Path
 
-import httpx
 import pytest
 from somm.client import SommLLM, SommStrictMode
 from somm.providers.base import ProviderHealth, SommResponse
@@ -468,49 +466,14 @@ def test_spool_concurrent_drains_claim_file_once(tmp_path):
 # Live ollama path (skipped if unavailable)
 
 
-def _ollama_live() -> bool:
-    url = os.environ.get("SOMM_OLLAMA_URL", "http://localhost:11434")
-    try:
-        r = httpx.get(f"{url}/api/tags", timeout=1.0)
-        return r.status_code == 200
-    except Exception:
-        return False
-
-
-def _ollama_test_model() -> str | None:
-    """Pick a model that's actually installed on this machine's ollama.
-
-    Honours `SOMM_OLLAMA_MODEL` (so CI / devs can pin a specific choice),
-    otherwise returns the first model reported by `/api/tags`. Returns
-    None when ollama is unreachable or has no models installed — the
-    caller should skip.
-    """
-    env = os.environ.get("SOMM_OLLAMA_MODEL")
-    if env:
-        return env
-    url = os.environ.get("SOMM_OLLAMA_URL", "http://localhost:11434")
-    try:
-        r = httpx.get(f"{url}/api/tags", timeout=1.0)
-        r.raise_for_status()
-        models = r.json().get("models") or []
-        for m in models:
-            name = m.get("name") or m.get("model") or ""
-            if name and "embed" not in name.lower():
-                return name
-    except Exception:
-        return None
-    return None
-
-
-@pytest.mark.skipif(not _ollama_live(), reason="no local ollama")
-def test_ollama_live_generate(tmp_path):
+def test_generate_against_live_ollama(tmp_path, live_ollama_text):
     """Real call to local ollama. Verifies the full happy path end-to-end."""
-    model = _ollama_test_model()
-    if not model:
-        pytest.skip("ollama reachable but has no models installed")
+    from somm.providers.ollama import OllamaProvider
+
+    url, model = live_ollama_text
     cfg = _tmp_config(tmp_path)
-    cfg.ollama_model = model
-    llm = SommLLM(config=cfg)
+    provider = OllamaProvider(base_url=url, default_model=model, keep_alive="")
+    llm = SommLLM(config=cfg, providers=[provider])
 
     result = llm.generate(
         prompt="Reply with exactly: pong",

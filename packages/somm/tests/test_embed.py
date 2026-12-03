@@ -228,37 +228,18 @@ def test_embed_raises_when_no_ollama_provider_configured(tmp_path):
         llm.close()
 
 
-# ---- live ollama (auto-skip when unreachable) -----------------------------
-
-
-def _ollama_reachable(url: str | None = None, model: str = "nomic-embed-text") -> bool:
-    import os
-
-    url = url or os.environ.get("SOMM_OLLAMA_URL", "http://127.0.0.1:11434")
-    import json
-    import urllib.error
-    import urllib.request
-    try:
-        with urllib.request.urlopen(f"{url}/api/tags", timeout=1.5) as r:
-            data = json.loads(r.read().decode())
-        names = {m.get("name", "") for m in data.get("models", []) if isinstance(m, dict)}
-        return any(n == model or n.startswith(f"{model}:") for n in names)
-    except (urllib.error.URLError, OSError, ValueError, TimeoutError):
-        return False
-
-
-@pytest.mark.skipif(
-    not _ollama_reachable(),
-    reason="local ollama not reachable or nomic-embed-text not pulled",
-)
-def test_embed_against_live_ollama(tmp_path):
-    """Smoke test the real ollama path. Auto-skips when ollama isn't running
-    or the model isn't pulled — matches the existing live-provider pattern
-    in this test suite."""
+def test_embed_against_live_ollama(tmp_path, live_ollama):
+    """Exercise embedding on the explicitly selected Ollama endpoint."""
     from somm.providers.ollama import OllamaProvider
 
+    url, names = live_ollama
+    choices = [name for name in names if name.split(":", 1)[0] == "nomic-embed-text"]
+    if not choices:
+        pytest.skip("Ollama has no Nomic embedding model installed")
+    model = choices[0]
     cfg = _tmp_config(tmp_path)
-    llm = SommLLM(config=cfg, providers=[OllamaProvider()])
+    provider = OllamaProvider(base_url=url, default_embed_model=model, keep_alive="")
+    llm = SommLLM(config=cfg, providers=[provider])
     try:
         result = llm.embed("the quick brown fox", workload="ad_hoc")
         detail = (result.error_detail or "").lower()
@@ -268,6 +249,6 @@ def test_embed_against_live_ollama(tmp_path):
         assert result.dim > 0
         assert all(isinstance(v, float) for v in result.embedding)
         assert result.provider == "ollama"
-        assert result.model == "nomic-embed-text"
+        assert result.model == model
     finally:
         llm.close()
