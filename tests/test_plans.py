@@ -4,6 +4,7 @@ fleet-wide usage, the registry, and the pace-aware router gate."""
 from __future__ import annotations
 
 import json
+import sqlite3
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -416,6 +417,25 @@ def test_payg_burn_rates(tmp_path, monkeypatch):
     assert b.spend_1d == pytest.approx(4.0)
     assert b.per_day == pytest.approx(4.0 / 7)
     assert b.projected_month == pytest.approx(4.0 / 7 * 30)
+
+
+
+def test_payg_windows_keep_aliases_and_eligible_rows_across_ledgers(tmp_path, monkeypatch):
+    from somm_core.plans import payg_burn_rates
+
+    _write_plans(tmp_path, '[claude-cli]\nmode = "payg"\n', monkeypatch)
+    recent = _db_with_calls(tmp_path, "recent.sqlite", "claude_cli", 1, 1.0)
+    week = _db_with_calls(tmp_path, "weekly.sqlite", "claude-cli", 1, 2.0)
+    month = _db_with_calls(tmp_path, "monthly.sqlite", "claude-cli", 1, 4.0)
+    excluded = _db_with_calls(tmp_path, "foreign.sqlite", "claude-cli", 1, 99.0)
+    future = _db_with_calls(tmp_path, "future.sqlite", "claude-cli", 1, 39.0)
+    for path, days in ((recent, 1), (week, 7), (month, 30), (excluded, 0), (future, -1)):
+        with sqlite3.connect(path) as connection:
+            connection.execute("UPDATE calls SET ts = ?, budget_eligible = ?",
+                               ((NOW - timedelta(days=days)).isoformat(), int(path != excluded)))
+    (burn,) = payg_burn_rates([recent, week, month, excluded, future], load_plans(), now=NOW)
+    assert burn.provider == "claude-cli"
+    assert (burn.spend_1d, burn.spend_7d, burn.spend_30d) == (1.0, 3.0, 7.0)
 
 
 def test_recent_ok_calls_counts_only_ok(tmp_path):
