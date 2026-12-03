@@ -359,3 +359,31 @@ def test_scoped_live_codex_projects_evidence_with_a_read_interval(monkeypatch):
     assert window["window"] == "5h" and window["used_pct"] == 98
     assert window["account_scope"] == scope and window["account_scope_verified"] is True
     assert window["observation_finished_at"] > window["observed_at"]
+
+def test_minimax_carries_provider_reset_and_ignores_inactive_window(monkeypatch):
+    import io
+    import time
+    import urllib.request
+
+    now = 1796307769
+    monkeypatch.setattr(time, "time", lambda: now)
+    fields = {
+        "model_name": "general",
+        "current_interval_remaining_percent": 89,
+        "current_weekly_remaining_percent": 98,
+        "start_time": 1796292000000,
+        "end_time": 1796310000000,
+        "weekly_start_time": 1795996800000,
+        "weekly_end_time": 1796601600000,
+    }
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **kw: io.BytesIO(
+        json.dumps({"model_remains": [fields]}).encode()
+    ))
+    five, week = V.minimax_readings({"MINIMAX_API_KEY": "test"})
+    assert (five["used_pct"], five["resets_at"]) == (11, "2026-12-03T15:00:00+00:00")
+    assert (week["used_pct"], week["resets_at"]) == (2, "2026-12-07T00:00:00+00:00")
+    fields["weekly_start_time"] = 1795392000000
+    fields["weekly_end_time"] = 1795996800000
+    five, week = V.minimax_readings({"MINIMAX_API_KEY": "test"})
+    assert five["resets_at"] == "2026-12-03T15:00:00+00:00"
+    assert week["used_pct"] == 2 and week["resets_at"] is None
