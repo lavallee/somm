@@ -127,7 +127,7 @@ def _cmd_plans(args: argparse.Namespace) -> int:
                 return 1
 
     json_output = args.json or args.windows_only
-    if not plans and not json_output:
+    if not plans and not json_output and not args.refresh_codex:
         print(f"No plans declared. Create {plans_path()} — example:")
         print(
             "\n  [minimax]"
@@ -170,7 +170,7 @@ def _cmd_plans(args: argparse.Namespace) -> int:
                 }
             )
         payload = {"scope": scope if plans else "no plans declared", "limits": out,
-                   "vendor": vendor_readings()}
+                   "vendor": vendor_readings(refresh_codex=args.refresh_codex)}
         if args.windows_only:
             print(json.dumps(payload, indent=1))
             return 0
@@ -235,7 +235,7 @@ def _cmd_plans(args: argparse.Namespace) -> int:
 
     from somm.vendor_usage import vendor_readings
 
-    vendor = vendor_readings()
+    vendor = vendor_readings(refresh_codex=args.refresh_codex)
     if vendor:
         print("\nvendor-reported (the authority; metered rows above only see somm's calls):")
         for v in vendor:
@@ -414,6 +414,8 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:
     ppl.add_argument("--json", action="store_true")
     ppl.add_argument("--windows-only", action="store_true",
                      help="emit JSON with metered and vendor windows; skip balances and spending reports")
+    ppl.add_argument("--refresh-codex", action="store_true",
+                     help="query the current Codex login's quota without starting a model turn")
     ppl.add_argument(
         "--catalog",
         action="store_true",
