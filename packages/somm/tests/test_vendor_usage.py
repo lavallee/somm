@@ -63,8 +63,49 @@ def test_claude_plan_observation_uses_verified_attempt_start_and_holds_overage(t
     assert reading["used_pct"] == 42 and reading["limit_reached"] == "overage"
     assert reading["observed_at"] == started
     assert reading["observation_time_basis"] == "attempt_started_lower_bound"
+    assert reading["account_scope_verified"] is False
     end.write_text(json.dumps({**terminal, "attempt_id": "unrelated:attempt:0"}))
     assert V.claude_receipt_readings(env) == []
+
+
+def test_claude_receipt_scope_must_match_current_seat(tmp_path, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+    from subprocess import CompletedProcess
+
+    from somm import claude_account
+
+    status = {
+        "loggedIn": True, "apiProvider": "firstParty", "authMethod": "claude.ai",
+        "orgId": "fixture-org", "email": "first@example.test", "subscriptionType": "max",
+    }
+    env = {claude_account.SCOPE_KEY: "k" * 40}
+
+    def run(command, **options):
+        assert command[1:] == ["auth", "status", "--json"]
+        assert claude_account.SCOPE_KEY not in options["env"]
+        return CompletedProcess(command, 0, stdout=json.dumps(status))
+
+    monkeypatch.setattr(claude_account.subprocess, "run", run)
+    scope = claude_account.local_claude_scope(env)
+    assert claude_account.valid_claude_scope(scope) and "first@example.test" not in scope
+    now = datetime.now(UTC)
+    common = {"schema": "fab.execution-receipt/v1", "attempt_id": "job:attempt:0", "backend": "claude-cli"}
+    start = tmp_path / "attempt-0-started.json"
+    finish = tmp_path / "attempt-0-finished.json"
+    start.write_text(json.dumps({**common, "kind": "attempt_started",
+                                 "occurred_at": (now-timedelta(minutes=2)).isoformat()}))
+    finish.write_text(json.dumps({
+        **common, "kind": "attempt_finished", "occurred_at": (now-timedelta(minutes=1)).isoformat(),
+        "vendor_account_scope": scope, "vendor_windows": [{
+            "window": "7d", "used_pct": 42, "status": "allowed", "using_overage": False,
+            "resets_at": (now+timedelta(days=2)).isoformat(),
+        }],
+    }))
+    env["SOMM_CLAUDE_QUOTA_RECEIPT"] = str(finish)
+    assert V.claude_receipt_readings(env)[0]["account_scope_verified"] is True
+    status["email"] = "other@example.test"
+    assert V.claude_receipt_readings(env)[0]["account_scope_verified"] is False
+    assert claude_account.local_claude_scope({**env, "ANTHROPIC_BASE_URL": "https://example.test"}) is None
 
 
 def test_codex_without_a_home_is_empty(tmp_path):

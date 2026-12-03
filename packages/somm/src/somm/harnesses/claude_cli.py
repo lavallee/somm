@@ -15,6 +15,8 @@ from pathlib import Path
 
 from somm_core.parse import anthropic_prompt_tokens
 
+from somm.claude_account import SCOPE_KEY
+
 from .base import (
     BaseHarness,
     HarnessCapabilities,
@@ -41,7 +43,7 @@ class ClaudeCLIHarness(BaseHarness):
     )
     # The seat bills the subscription; a key in the environment would bill
     # the API account and attribute the spend to the wrong plan.
-    scrub_env = ("ANTHROPIC_API_KEY",)
+    scrub_env = ("ANTHROPIC_API_KEY", SCOPE_KEY)
 
     def build_argv(self, request: HarnessRequest) -> list[str]:
         # Two ways to hand over the prompt, chosen by the request like every
