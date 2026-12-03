@@ -1141,3 +1141,14 @@ yet declared stable. Most of what shipped since 0.20 has not yet been
 verified in sustained use; [ROADMAP.md](./ROADMAP.md) says what shipped in
 each phase, what remains and which graduation tests are open, and
 [CHANGELOG](./CHANGELOG.md) is the release log.
+
+For account-scoped Codex quota collection, supply the private
+`SOMM_CODEX_ACCOUNT_SCOPE_KEY` (at least 32 bytes) to
+`somm plans --windows-only --refresh-codex`. The same key lets trusted
+collectors recognize the same personal seat across hosts. Somm brackets
+the quota read with native account reads on one app-server connection.
+Only stable personal ChatGPT Plus or Pro identities qualify. Workspace
+accounts, API-key launches and legacy replies without a native user ID
+do not attest a seat. Somm emits an opaque HMAC and the observation
+interval. It excludes the scope key from the Codex process environment.
+Ordinary passive plan reads continue to show the original session evidence.

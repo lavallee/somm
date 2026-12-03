@@ -339,3 +339,23 @@ def test_plans_windows_only_avoids_balance_and_spend_queries(tmp_path, monkeypat
         assert set(out) == {"scope", "limits", "vendor"}
         assert out["vendor"][0]["provider"] == "example"
         assert bool(out["limits"]) == bool(state)
+
+
+def test_scoped_live_codex_projects_evidence_with_a_read_interval(monkeypatch):
+    key = "a" * 40
+    scope = "codex-seat-hmac-sha256/v1:" + "b" * 64
+
+    def scoped(expected, *, timeout):
+        assert expected == key
+        assert timeout > 0
+        return {"rateLimits":{"limitId":"codex","planType":"pro","primary":{
+            "windowDurationMins":300,"usedPercent":98,"resetsAt":1794986000
+        }}}, scope
+
+    monkeypatch.setattr("somm.codex_account.scoped_rate_limits", scoped)
+    instant = iter((1794980000,1794980001))
+    monkeypatch.setattr(V.time, "time", lambda: next(instant))
+    [window] = V.live_codex_readings(scope_key=key)
+    assert window["window"] == "5h" and window["used_pct"] == 98
+    assert window["account_scope"] == scope and window["account_scope_verified"] is True
+    assert window["observation_finished_at"] > window["observed_at"]

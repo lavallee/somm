@@ -129,11 +129,13 @@ def codex_readings(codex_home: str | os.PathLike | None = None) -> list[dict]:
     return []
 
 
-def live_codex_readings(*, timeout: float = 5.0) -> list[dict]:
+def live_codex_readings(*, timeout: float = 5.0, scope_key: str | None = None) -> list[dict]:
     """Current login's valid Codex windows, without starting a model turn."""
-    from somm.codex_account import account_rpc, codex_rate_limit_roots
+    from somm.codex_account import account_rpc, codex_rate_limit_roots, scoped_rate_limits
 
-    result = account_rpc("account/rateLimits/read", timeout=timeout)
+    observed_start = time.time()
+    result, scope = (scoped_rate_limits(scope_key, timeout=timeout) if scope_key
+                     else (account_rpc("account/rateLimits/read", timeout=timeout), None))
     now = time.time()
     windows: dict[str, dict] = {}
     for root in codex_rate_limit_roots(result):
@@ -162,13 +164,17 @@ def live_codex_readings(*, timeout: float = 5.0) -> list[dict]:
                 "source": "codex account RPC", "limit_reached": root.get("rateLimitReachedType"),
                 "credits_balance": credits.get("balance") if isinstance(credits, dict) else None,
             }
+            if scope is not None:
+                windows[label].update(account_scope=scope, account_scope_verified=True,
+                                      observed_at=_iso(observed_start), observation_finished_at=_iso(now))
     return list(windows.values())
 
 
-def _codex_windows(refresh: bool) -> list[dict]:
+def _codex_windows(refresh: bool, env: dict | None) -> list[dict]:
     if refresh:
         try:
-            live = live_codex_readings()
+            key = (os.environ if env is None else env).get("SOMM_CODEX_ACCOUNT_SCOPE_KEY")
+            live = live_codex_readings(scope_key=key) if key else live_codex_readings()
         except (OSError, RuntimeError, TimeoutError, ValueError):
             live = []
         if live:
@@ -473,7 +479,7 @@ def vendor_readings(env: dict | None = None, *, refresh_codex: bool = False) -> 
     """Every vendor-reported window this host can see. Never raises."""
     out: list[dict] = []
     for reader in (
-        lambda: minimax_readings(env), lambda: _codex_windows(refresh_codex),
+        lambda: minimax_readings(env), lambda: _codex_windows(refresh_codex, env),
         lambda: claude_receipt_readings(env),
     ):
         try:
