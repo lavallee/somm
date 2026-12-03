@@ -30,6 +30,8 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+from somm.claude_account import local_claude_scope, valid_claude_scope
+
 CODEX_FILES_TO_SCAN = 20            # newest session logs, by mtime
 CODEX_TAIL_BYTES = 2 * 1024 * 1024  # rate_limits rides on every token_count event
 
@@ -180,7 +182,8 @@ def claude_receipt_readings(env: dict | None = None) -> list[dict]:
     a conservative lower bound, so slow or delayed finishes cannot make an
     old observation appear fresh. The matching terminal receipt is required.
     """
-    raw = (env if env is not None else os.environ).get("SOMM_CLAUDE_QUOTA_RECEIPT")
+    env = env if env is not None else os.environ
+    raw = env.get("SOMM_CLAUDE_QUOTA_RECEIPT")
     if not raw:
         return []
     path = Path(raw).expanduser()
@@ -203,6 +206,10 @@ def claude_receipt_readings(env: dict | None = None) -> list[dict]:
             or not start.get("attempt_id") or end.get("attempt_id") != start["attempt_id"]
             or not isinstance(end.get("vendor_windows"), list)):
         return []
+    sealed_scope = end.get("vendor_account_scope")
+    scope_verified = (
+        valid_claude_scope(sealed_scope) and local_claude_scope(env) == sealed_scope
+    )
     rows = []
     for item in end["vendor_windows"]:
         if not isinstance(item, dict) or item.get("window") not in ("5h", "7d"):
@@ -233,6 +240,8 @@ def claude_receipt_readings(env: dict | None = None) -> list[dict]:
             "observed_at": lower.astimezone(UTC).isoformat(),
             "observation_time_basis": "attempt_started_lower_bound",
             "limit_reached": limit_reached,
+            "account_scope_verified": scope_verified,
+            **({"account_scope": sealed_scope} if scope_verified else {}),
             "source": "claude code rate_limit_event via fab receipt",
         })
     return rows
