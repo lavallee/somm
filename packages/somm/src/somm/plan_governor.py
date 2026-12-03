@@ -44,7 +44,8 @@ def _warn_if_off_pace(status: LimitStatus) -> None:
             f"(pace {status.pace_ratio:.1f}x) — see `somm plans`.",
             file=sys.stderr,
         )
-    except (OSError, ValueError):
+    except Exception:
+        # Advisory output must never bypass a routing limit.
         pass
 
 
