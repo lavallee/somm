@@ -47,6 +47,7 @@ class Config:
     ollama_model: str = "qwen3:8b"
     ollama_think: bool = False  # Set "think": true on ollama requests (reasoning models)
     ollama_keep_alive: str = "30m"  # Model residency window; "0" to opt out
+    ollama_keep_alive_by_model: dict[str, str] = field(default_factory=dict)
     openrouter_api_key: str | None = None
     openrouter_roster: list[str] | None = None
     anthropic_api_key: str | None = None
@@ -164,6 +165,12 @@ def load(
             cfg.db_dir = Path(somm_cfg["db_dir"])
             explicit_db_dir = True
             db_dir_base = project_root
+        residency = somm_cfg.get("ollama_keep_alive_by_model", {})
+        if not isinstance(residency, dict) or not all(
+            isinstance(value, str) for value in residency.values()
+        ):
+            raise ValueError("tool.somm.ollama_keep_alive_by_model must map model IDs to strings")
+        cfg.ollama_keep_alive_by_model = {model: window.strip() for model, window in residency.items()}
 
     env_map = {
         "SOMM_PROJECT": "project",

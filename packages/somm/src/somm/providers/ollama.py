@@ -57,6 +57,7 @@ class OllamaProvider:
         timeout: float = 120.0,
         enable_think: bool = False,
         keep_alive: str = "30m",
+        keep_alive_by_model: dict[str, str] | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.default_model = default_model
@@ -75,7 +76,13 @@ class OllamaProvider:
         # 10x its median because the model just got loaded back into VRAM.
         # Use "0" to opt out, or e.g. "1h" for long-running batches.
         self.keep_alive = keep_alive
+        self.keep_alive_by_model = dict(keep_alive_by_model or {})
         self._http = SharedClient()
+
+    def _apply_keep_alive(self, payload: dict, model: str) -> None:
+        window = self.keep_alive_by_model.get(model, self.keep_alive)
+        if window:
+            payload["keep_alive"] = window
 
     def _client(self) -> httpx.Client:
         """The HTTP client every request goes through.
@@ -168,8 +175,7 @@ class OllamaProvider:
         }
         if self.enable_think:
             payload["think"] = True
-        if self.keep_alive:
-            payload["keep_alive"] = self.keep_alive
+        self._apply_keep_alive(payload, model)
         if request.tools:
             # Ollama 0.4+ accepts OpenAI-shaped tool declarations on
             # /api/chat. The box runs 0.20.x, well past that floor.
@@ -242,8 +248,7 @@ class OllamaProvider:
         }
         if self.enable_think:
             payload["think"] = True
-        if self.keep_alive:
-            payload["keep_alive"] = self.keep_alive
+        self._apply_keep_alive(payload, model)
         if request.tools:
             payload["tools"] = [_translate_tool_to_openai(t) for t in request.tools]
         if request.response_format is not None:
@@ -322,8 +327,7 @@ class OllamaProvider:
         caller's concern (loop with caching)."""
         model = request.model or self.default_embed_model
         payload = {"model": model, "prompt": request.text}
-        if self.keep_alive:
-            payload["keep_alive"] = self.keep_alive
+        self._apply_keep_alive(payload, model)
 
         t0 = time.monotonic()
         data = self._post(

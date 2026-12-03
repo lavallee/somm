@@ -1085,6 +1085,66 @@ def test_ollama_keep_alive_config_threads_through_client(tmp_path, monkeypatch):
         llm.close()
 
 
+def test_ollama_model_residency_and_durations_across_call_paths(tmp_path, monkeypatch):
+    import json
+
+    from somm.client import SommLLM
+    from somm_core.config import load as load_config
+    from somm_core.read import search_calls
+
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.somm]\nproject = "timing-fixture"\ndb_dir = ".somm"\n'
+        '[tool.somm.ollama_keep_alive_by_model]\n"qwen2.5:7b" = "5m"\n'
+        '"nomic-embed-text" = ""\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("SOMM_PROVIDER_ORDER", "ollama")
+    monkeypatch.setenv("SOMM_OLLAMA_KEEP_ALIVE", "1h")
+    requests = []
+
+    def handler(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"models": []})
+        payload = json.loads(request.content)
+        requests.append(payload)
+        if request.url.path == "/api/embeddings":
+            return httpx.Response(
+                200, json={"embedding": [0.5], "total_duration": 40, "load_duration": True}
+            )
+        response = {
+            "message": {"content": "ok"},
+            "total_duration": 60,
+            "load_duration": 0,
+            "prompt_eval_duration": -1,
+            "eval_duration": 30,
+            "unrelated_phase": 10,
+            "prompt_eval_count": 1,
+            "eval_count": 1,
+            "done": True,
+        }
+        if payload["stream"]:
+            return httpx.Response(200, text=json.dumps(response) + "\n")
+        return httpx.Response(200, json=response)
+
+    monkeypatch.setattr(httpx, "Client", _patch_client(handler))
+    cfg = load_config(cwd=tmp_path)
+    llm = SommLLM(config=cfg)
+    try:
+        result = llm.generate("hi", provider="ollama", model="qwen2.5:7b")
+        assert result.text == "ok"
+        assert "".join(llm.stream("hi", provider="ollama", model="qwen2.5:7b")) == "ok"
+        assert llm.generate("hi", provider="ollama", model="other").text == "ok"
+        assert llm.embed("hi").embedding == [0.5]
+    finally:
+        llm.close()
+
+    rows = search_calls(llm.repo.db_path, cfg.project, since_days=None)
+    assert [row.get("keep_alive") for row in requests] == ["5m", "5m", "1h", None]
+    timings = [json.loads(row["routing_json"])["ollama_timing_ns"] for row in rows]
+    assert timings.count({"total_duration": 60, "load_duration": 0, "eval_duration": 30}) == 3
+    assert {"total_duration": 40} in timings
+
+
 def test_ollama_think_config_threads_through_client(tmp_path, monkeypatch):
     """SOMM_OLLAMA_THINK=1 → Config.ollama_think → OllamaProvider.enable_think."""
     from somm.client import SommLLM
