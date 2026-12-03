@@ -112,6 +112,9 @@ _SERVING_STATS_KEYS = (
     "goodput_tokens_in",
     "goodput_tokens_out",
     "goodput_tokens_total",
+    "cache_reported_calls",
+    "cache_reported_tokens_in",
+    "cache_reported_read_tokens",
 )
 
 
@@ -202,6 +205,8 @@ def _serving_stats_sql(*, include_project: bool) -> str:
                 scored AS (
                     SELECT
                         *,
+                        CASE WHEN tokens_in > 0 AND cache_tokens_in BETWEEN 0 AND tokens_in
+                            THEN 1 ELSE 0 END AS has_cache_usage,
                         CASE
                             WHEN outcome = 'ok'
                              AND ttft_ms IS NOT NULL
@@ -219,6 +224,11 @@ def _serving_stats_sql(*, include_project: bool) -> str:
                         SUM(tokens_out) AS tokens_out,
                         SUM(COALESCE(cache_tokens_in, 0)) AS cache_tokens_in,
                         SUM(COALESCE(cache_tokens_out, 0)) AS cache_tokens_out,
+                        SUM(has_cache_usage) AS cache_reported_calls,
+                        SUM(CASE WHEN has_cache_usage THEN tokens_in ELSE 0 END)
+                            AS cache_reported_tokens_in,
+                        SUM(CASE WHEN has_cache_usage THEN cache_tokens_in ELSE 0 END)
+                            AS cache_reported_read_tokens,
                         SUM(cost_usd) AS cost_usd,
                         AVG(latency_ms) AS latency_ms_avg,
                         SUM(CASE WHEN outcome != 'ok' THEN 1 ELSE 0 END) AS n_failed,
@@ -348,8 +358,8 @@ def _serving_stats_sql(*, include_project: bool) -> str:
                         THEN r.n_ok * 1000.0 / r.ok_latency_ms_sum
                     END AS requests_per_second,
                     CASE
-                        WHEN r.tokens_in > 0
-                        THEN r.cache_tokens_in * 1.0 / r.tokens_in
+                        WHEN r.cache_reported_tokens_in > 0
+                        THEN r.cache_reported_read_tokens * 1.0 / r.cache_reported_tokens_in
                     END AS cache_read_ratio,
                     r.goodput_slo_latency_ms,
                     r.goodput_slo_ttft_ms,
@@ -413,7 +423,10 @@ def _serving_stats_sql(*, include_project: bool) -> str:
                          AND r.goodput_slo_tpot_ms IS NULL
                         THEN NULL
                         ELSE r.goodput_tokens_total_raw
-                    END AS goodput_tokens_total
+                    END AS goodput_tokens_total,
+                    r.cache_reported_calls,
+                    r.cache_reported_tokens_in,
+                    r.cache_reported_read_tokens
                 FROM rollup r
                 LEFT JOIN latency_percentiles lp
                   ON {lp_join_sql}
