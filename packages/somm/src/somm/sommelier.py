@@ -59,6 +59,17 @@ class AdviseConstraints:
     can't confirm the model supports it. 1.0 reverts to pre-0.2.2 behavior
     (unknown scores identically to known-yes); 0.0 hides unknowns entirely."""
 
+    max_ollama_weight_bytes: int | None = None
+    """Ceiling on observed Ollama model file size. Unknown sizes are excluded
+    when set. The runtime must still check actual accelerator headroom.
+    """
+
+    def __post_init__(self) -> None:
+        cap = self.max_ollama_weight_bytes
+        if cap is not None and (type(cap) is not int or cap < 1):
+            raise ValueError("max_ollama_weight_bytes must be a positive integer")
+
+
 
 @dataclass(slots=True)
 class Candidate:
@@ -78,6 +89,7 @@ class Candidate:
     reasons: list[str]
     score_breakdown: dict
     shadow_score: float | None = None  # set when shadow-eval data exists
+    ollama_weight_bytes: int | None = None
 
     def as_dict(self) -> dict:
         return {
@@ -92,6 +104,7 @@ class Candidate:
             "score_breakdown": _rounded_breakdown(self.score_breakdown),
             "shadow_score": self.shadow_score,
             "reasons": self.reasons,
+            "ollama_weight_bytes": self.ollama_weight_bytes,
         }
 
 
@@ -230,6 +243,9 @@ def _advise_with_reasons(
         "output_modality": 0,
         "meta_router": 0,
         "excluded": 0,
+        "wildcard": 0,
+        "ollama_weight_unknown": 0,
+        "ollama_weight_exceeded": 0,
     }
     candidates: list[Candidate] = []
     for r in rows:
@@ -237,12 +253,31 @@ def _advise_with_reasons(
         pm = f"{provider}/{model}"
         canonical_id = _canonical_model_id(provider, model, alias_map)
 
-        if model == "*" or (exclude_patterns and _fnmatches_any(pm, exclude_patterns)):
+        if model == "*":
+            filter_stats["wildcard"] += 1
+            continue
+        if exclude_patterns and _fnmatches_any(pm, exclude_patterns):
             filter_stats["excluded"] += 1
             continue
         if not constraints.include_meta_routers and _fnmatches_any(pm, META_ROUTER_PATTERNS):
             filter_stats["meta_router"] += 1
             continue
+
+        weight_bytes = None
+        if provider == "ollama":
+            metadata = r["capabilities"]
+            if r["source"] == "ollama-local" and isinstance(metadata, dict):
+                size = metadata.get("size")
+                if type(size) is int and size > 0:
+                    weight_bytes = size
+            cap = constraints.max_ollama_weight_bytes
+            if cap is not None:
+                if weight_bytes is None:
+                    filter_stats["ollama_weight_unknown"] += 1
+                    continue
+                if weight_bytes > cap:
+                    filter_stats["ollama_weight_exceeded"] += 1
+                    continue
 
         # Capability hard filter (False = known-lacking)
         drop_for: str | None = None
@@ -268,11 +303,8 @@ def _advise_with_reasons(
                 continue
 
         reasons: list[str] = []
-        if provider == "ollama" and r["source"] == "ollama-local":
-            metadata = r["capabilities"]
-            weight_bytes = metadata.get("size") if isinstance(metadata, dict) else None
-            if type(weight_bytes) is int and weight_bytes > 0:
-                reasons.append(f"installed weights {weight_bytes / 2**30:.2f} GiB")
+        if weight_bytes is not None:
+            reasons.append(f"installed weights {weight_bytes / 2**30:.2f} GiB")
         price_in = r["price_in_per_1m"] or 0.0
         price_out = r["price_out_per_1m"] or 0.0
         ctx = r["context_window"]
@@ -334,6 +366,7 @@ def _advise_with_reasons(
                 reasons=reasons,
                 score_breakdown=score_breakdown,
                 shadow_score=shadow_score,
+                ollama_weight_bytes=weight_bytes,
             )
         )
 
@@ -491,6 +524,7 @@ def consult(
             "max_price_in_per_1m": constraints.max_price_in_per_1m,
             "max_price_out_per_1m": constraints.max_price_out_per_1m,
             "min_context_window": constraints.min_context_window,
+            "max_ollama_weight_bytes": constraints.max_ollama_weight_bytes,
             "free_only": constraints.free_only,
             "workload": constraints.workload,
             "required_output_modalities": constraints.required_output_modalities,
@@ -635,6 +669,12 @@ def _build_note(
         ate_by.append(f"{filter_stats['output_modality']} wrong output modality")
     if filter_stats.get("meta_router"):
         ate_by.append(f"{filter_stats['meta_router']} meta-router")
+    if filter_stats.get("wildcard"):
+        ate_by.append(f"{filter_stats['wildcard']} pricing placeholder")
+    if filter_stats.get("ollama_weight_unknown"):
+        ate_by.append(f"{filter_stats['ollama_weight_unknown']} unmeasured Ollama model weights")
+    if filter_stats.get("ollama_weight_exceeded"):
+        ate_by.append(f"{filter_stats['ollama_weight_exceeded']} Ollama model weights above the ceiling")
     if filter_stats.get("excluded"):
         ate_by.append(f"{filter_stats['excluded']} exclude_models match")
     if ate_by:
@@ -837,6 +877,7 @@ def build_decision(
             "max_price_in_per_1m": constraints.max_price_in_per_1m,
             "max_price_out_per_1m": constraints.max_price_out_per_1m,
             "min_context_window": constraints.min_context_window,
+            "max_ollama_weight_bytes": constraints.max_ollama_weight_bytes,
             "free_only": constraints.free_only,
         }
     else:
