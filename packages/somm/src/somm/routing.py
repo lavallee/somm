@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
@@ -278,29 +278,31 @@ class Router:
         # Optional somm.plan_governor.PlanGovernor — metered-plan pacing.
         self.plan_governor = plan_governor
 
-    def _apply_plan_governor(self, active: list) -> list:
-        """Reorder/filter the chain by metered-plan pacing.
-
-        In-pace providers keep their configured order; over-pace
-        (`defer`) providers move to the back so they only serve when
-        everything in-pace has failed; exhausted+enforced (`block`)
-        providers are dropped. If EVERY provider is blocked the caller
-        gets an empty list and dispatch raises loudly — an enforced
-        quota is a budget ceiling, not a suggestion."""
+    def _paced_candidates(
+        self,
+        providers: list[SommProvider],
+        request: SommRequest,
+        trail: list,
+    ) -> Iterator[SommProvider]:
+        """Yield in-pace providers before deferred ones, reading quota on demand."""
         if self.plan_governor is None:
-            return active
-        try:
-            ok, defer = [], []
-            for p in active:
-                d = self.plan_governor.decision(p.name)
-                if d == "block":
-                    continue
-                (defer if d == "defer" else ok).append(p)
-            return ok + defer
-        except Exception:
-            # Pacing is advisory infrastructure — never take the call
-            # path down with it.
-            return active
+            yield from providers
+            return
+
+        deferred = []
+        for provider in providers:
+            try:
+                decision = self.plan_governor.decision(provider.name)
+            except Exception:
+                # An unavailable advisory should not block this provider.
+                decision = "ok"
+            if decision == "block":
+                trail.append([provider.name, _slot(request, provider), "plan_blocked"])
+            elif decision == "defer":
+                deferred.append(provider)
+            else:
+                yield provider
+        yield from deferred
 
     def wait_until_any_uncool(self, providers: list[SommProvider], wait: float) -> None:
         """Block until at least one provider-wide cooldown clears or deadline expires."""
@@ -376,22 +378,17 @@ class Router:
                 required=required,
                 skipped=skipped,
             )
-        active = capable_providers if required else chain
-        pre_plan = list(active)
-        active = self._apply_plan_governor(active)
-        trail.extend(
-            [p.name, _slot(request, p), "plan_blocked"] for p in pre_plan if p not in active
-        )
-        if active:
-            route.setdefault("first", [active[0].name, _slot(request, active[0])])
-        if not active:
-            raise SommProvidersExhausted(
-                "all providers blocked by enforced metered-plan limits: "
-                + ", ".join(p.name for p in pre_plan)
-                + " — see `somm plans` (raise quota, wait for the window, "
-                "or set enforce=false in ~/.somm/plans.toml)"
-            )
+        eligible = capable_providers if required else chain
+        active: list[SommProvider] = []
 
+        def first_round() -> Iterator[SommProvider]:
+            for candidate in self._paced_candidates(eligible, request, trail):
+                if not active:
+                    route.setdefault("first", [candidate.name, _slot(request, candidate)])
+                active.append(candidate)
+                yield candidate
+
+        candidates: Iterable[SommProvider] = first_round()
         deadline = None
         wait_started = None
         if wait is not None and wait > 0:
@@ -417,7 +414,7 @@ class Router:
             not_found: list[tuple[str, Exception]] = []
             answered = self._try_once(
                 request,
-                active,
+                candidates,
                 transient_cooldown_s=retry_cooldown_s,
                 auth_failures=auth_failures,
                 not_found=not_found,
@@ -426,6 +423,16 @@ class Router:
             )
             if answered is not None:
                 return answered
+            if not active:
+                raise SommProvidersExhausted(
+                    "all providers blocked by enforced metered-plan limits: "
+                    + ", ".join(p.name for p in eligible)
+                    + " — see `somm plans` (raise quota, wait for the window, "
+                    "or set enforce=false in ~/.somm/plans.toml)"
+                )
+            # Exhausting the first round resolves the route order. Retries
+            # reuse it, preserving the same pacing view for this dispatch.
+            candidates = active
             hard_failures = len(auth_failures) + len(not_found)
             if hard_failures and (
                 hard_failures == len(active) or (deadline is None and not retry_policy)
@@ -548,7 +555,7 @@ class Router:
     def _try_once(
         self,
         request: SommRequest,
-        providers: list[SommProvider] | None = None,
+        providers: Iterable[SommProvider] | None = None,
         transient_cooldown_s: float | None = None,
         auth_failures: list[tuple[str, Exception]] | None = None,
         not_found: list[tuple[str, Exception]] | None = None,
