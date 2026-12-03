@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+import httpx
 from somm.workers._heartbeat import beat
 from somm_core.config import load as load_config
 from somm_core.repository import Repository
@@ -35,6 +36,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="also fetch HuggingFace pipeline_tag metadata (enriches modalities)",
     )
+    pri.add_argument("--ollama-only", action="store_true",
+                     help="refresh installed Ollama tags without contacting hosted catalogs")
     pri.add_argument("--project", default=None)
     pri.set_defaults(func=_cmd_refresh_intel)
 
@@ -63,6 +66,18 @@ def _cmd_refresh_intel(args: argparse.Namespace) -> int:
     repo = Repository(cfg.db_path)
     worker = ModelIntelWorker(repo, ollama_url=cfg.ollama_url)
     print(f"refreshing model_intel (db={cfg.db_path})...")
+    if args.ollama_only:
+        if args.hf:
+            print("--ollama-only cannot be combined with --hf", file=sys.stderr)
+            return 2
+        try:
+            count = worker.refresh_ollama()
+        except (httpx.HTTPError, ValueError, KeyError) as error:
+            print(f"Ollama inventory refresh failed: {type(error).__name__}", file=sys.stderr)
+            return 1
+        print(f"  ollama:     {count} models")
+        return 0
+
     try:
         summary = worker.run_once()
     except Exception:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import httpx
@@ -191,6 +192,44 @@ def test_ollama_probe(tmp_path, monkeypatch):
         assert r["price_in_per_1m"] == 0.0
         assert r["price_out_per_1m"] == 0.0
         assert r["source"] == "ollama-local"
+
+
+def test_ollama_only_reports_native_capabilities_and_ignores_cloud(tmp_path, monkeypatch):
+    from somm.sommelier import AdviseConstraints, advise
+
+    repo = _tmp_repo(tmp_path)
+    seen = []
+
+    def handler(request):
+        assert request.url.host == "localhost"
+        seen.append((request.method, request.url.path))
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [
+                {"name": "qwen:7b", "size": 4000},
+                {"name": "embed:latest"},
+                {"name": "remote:cloud"},
+                {"name": "remote-alias", "remote_host": "https://ollama.com"},
+                {"name": "old:latest"},
+            ]})
+        name = json.loads(request.content)["model"]
+        if name == "old:latest":
+            return httpx.Response(404, json={"error": "show not available"})
+        return httpx.Response(200, json={
+            "capabilities": ["completion", "tools"] if name == "qwen:7b" else ["embedding"],
+            "model_info": {"general.architecture": "model", "model.context_length": 1234},
+        })
+
+    _patch_client_with(handler, monkeypatch)
+    assert ModelIntelWorker(repo).refresh_ollama() == 3
+    assert seen == [("GET", "/api/tags"), ("POST", "/api/show"), ("POST", "/api/show"),
+                    ("POST", "/api/show")]
+    rows = {row["model"]: row for row in list_intel(repo, provider="ollama")}
+    assert rows["qwen:7b"]["context_window"] == 1234
+    assert rows["qwen:7b"]["capabilities"]["tools"] is True
+    assert rows["embed:latest"]["capabilities"]["text"] is False
+    assert rows["old:latest"]["context_window"] is None
+    candidates = advise(repo, AdviseConstraints(capabilities=["text"], providers=["ollama"], free_only=True))
+    assert [candidate.model for candidate in candidates] == ["qwen:7b", "old:latest"]
 
 
 # ---------------------------------------------------------------------------
