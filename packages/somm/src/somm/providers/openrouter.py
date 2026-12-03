@@ -65,6 +65,7 @@ DEFAULT_FREE_ROSTER: list[str] = [
 
 class OpenRouterProvider(OpenAICompatProvider):
     name = "openrouter"
+    supports_native_reasoning = True
     base_url = "https://openrouter.ai/api/v1"
 
     def __init__(
