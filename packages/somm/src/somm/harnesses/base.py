@@ -210,6 +210,8 @@ class HarnessResult:
     turns: int | None = None
     # Seconds until a rate/quota limit lifts, when the harness said so.
     retry_after_s: float | None = None
+    # Reported subscription windows. These are neither billing nor usage.
+    vendor_windows: list[dict[str, Any]] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-safe view of the envelope (``terminal_event`` passed through)."""
@@ -229,6 +231,7 @@ class HarnessResult:
             "duration_ms": self.duration_ms,
             "turns": self.turns,
             "retry_after_s": self.retry_after_s,
+            "vendor_windows": [dict(window) for window in self.vendor_windows],
             "correlation_id": self.correlation_id,
             "terminal_event": self.terminal_event,
         }
@@ -376,6 +379,9 @@ class BaseHarness:
     def parse_turns(self, path: Path, terminal: dict | None) -> int | None:
         return None
 
+    def parse_vendor_windows(self, path: Path, session_id: str | None) -> list[dict[str, Any]]:
+        return []
+
     def classify(
         self, terminal: dict, stdout_path: Path, stderr_path: Path
     ) -> tuple[HarnessOutcome, str]:
@@ -407,11 +413,12 @@ class BaseHarness:
         retry_after = retry_after_from_text(detail) if detail else None
         if retry_after is None and terminal is not None:
             retry_after = self.parse_retry_after(terminal)
+        session_id = self.parse_session_id(stdout_path)
         return HarnessResult(
             harness=self.name,
             outcome=outcome,
             final_text=final_text,
-            session_id=self.parse_session_id(stdout_path),
+            session_id=session_id,
             exit_code=exit_code,
             detail=detail.strip(),
             usage=self.parse_usage(stdout_path, terminal),
@@ -428,6 +435,7 @@ class BaseHarness:
             ),
             turns=self.parse_turns(stdout_path, terminal),
             retry_after_s=retry_after,
+            vendor_windows=self.parse_vendor_windows(stdout_path, session_id),
         )
 
     def parse_retry_after(self, terminal: dict) -> float | None:

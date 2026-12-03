@@ -42,6 +42,31 @@ def test_codex_skips_sessions_without_limits_and_labels_windows(tmp_path):
     assert r["window"] == "5h" and r["used_pct"] == 50.0
 
 
+def test_claude_plan_observation_uses_verified_attempt_start_and_holds_overage(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime.now(UTC)
+    started = (now - timedelta(minutes=12)).isoformat()
+    finished = (now - timedelta(minutes=1)).isoformat()
+    reset = (now + timedelta(days=6)).isoformat()
+    start = tmp_path / "attempt-0-started.json"
+    end = tmp_path / "attempt-0-finished.json"
+    shared = {"schema": "fab.execution-receipt/v1", "attempt_id": "job:attempt:0", "backend": "claude-cli"}
+    start.write_text(json.dumps({**shared, "occurred_at": started,
+                                 "kind": "attempt_started"}))
+    terminal = {**shared, "occurred_at": finished, "kind": "attempt_finished",
+                "vendor_windows": [{"window": "7d", "used_pct": 42.0, "status": "allowed",
+                                    "using_overage": True, "resets_at": reset}]}
+    end.write_text(json.dumps(terminal))
+    env = {"SOMM_CLAUDE_QUOTA_RECEIPT": str(end)}
+    [reading] = V.claude_receipt_readings(env)
+    assert reading["used_pct"] == 42 and reading["limit_reached"] == "overage"
+    assert reading["observed_at"] == started
+    assert reading["observation_time_basis"] == "attempt_started_lower_bound"
+    end.write_text(json.dumps({**terminal, "attempt_id": "unrelated:attempt:0"}))
+    assert V.claude_receipt_readings(env) == []
+
+
 def test_codex_without_a_home_is_empty(tmp_path):
     assert V.codex_readings(tmp_path / "missing") == []
 

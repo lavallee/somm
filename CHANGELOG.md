@@ -10,6 +10,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 ### Added
 - `somm plans --refresh-codex` can read the active Codex login's current quota
   before a new model turn, using retained session evidence if the read fails.
+- Claude Code inspection retains reported subscription windows from its
+  matching native session, separately from billing and usage. The opt-in
+  `SOMM_CLAUDE_QUOTA_RECEIPT` plan source reads a verified account's Fab attempt
+  and conservatively timestamps the observation at attempt start.
 
 ### Fixed
 - Ollama embedding calls accept a per-request HTTP timeout and record context
