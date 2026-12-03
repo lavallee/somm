@@ -8,7 +8,7 @@ from somm_core.plans import Plan, PlanLimit
 from somm_core.repository import Repository
 
 
-def test_governor_blocks_enforced_learned_exhausted_limit(tmp_path, monkeypatch):
+def test_governor_blocks_enforced_learned_exhausted_limit(tmp_path, monkeypatch, capsys):
     repo = Repository(tmp_path / "calls.sqlite")
     repo.write_call(
         Call(
@@ -46,6 +46,12 @@ def test_governor_blocks_enforced_learned_exhausted_limit(tmp_path, monkeypatch)
         )
     }
     governor = PlanGovernor(plans, lambda: [repo.db_path], ttl_s=0)
+
+    monkeypatch.setattr("somm.plan_governor._warned_plan_pace", set())
+    assert governor.decision("claude-cli") == "block"
+    message = capsys.readouterr().err
+    assert "local ledger usage is 100% of the configured rolling 5h requests limit" in message
+    assert "window left" not in message
 
     def broken_stderr(*args, **kwargs):
         raise TypeError("advisory output cannot be written")
