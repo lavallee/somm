@@ -109,9 +109,6 @@ _warned_dormant_loop: set[str] = set()
 # Global mirror paths we've already warned about when setup failed.
 _warned_mirror_unavailable: set[str] = set()
 
-# Providers we've already emitted a plan-pacing warning for this process.
-_warned_plan_pace: set[str] = set()
-
 # Project registry entries already announced by this client process.
 _registered_project_keys: set[tuple[str, str]] = set()
 _registered_project_keys_lock = threading.Lock()
@@ -344,27 +341,6 @@ def _build_plan_governor(config: Config):
         return None
     governor = PlanGovernor(plans, lambda: fleet_db_paths(include=config.db_path))
     return governor if governor.has_paceable_limits() else None
-
-
-def _warn_if_plans_off_pace(governor) -> None:
-    """One line per provider per process when a metered plan is exhausted
-    or past its soft target and burning faster than the window passes."""
-    if governor is None:
-        return
-    try:
-        for st in governor.statuses():
-            if st.provider in _warned_plan_pace or st.state == "ok":
-                continue
-            _warned_plan_pace.add(st.provider)
-            print(
-                f"[somm] {st.provider} plan {st.plan_name or '(metered)'}: "
-                f"{st.used_pct:.0f}% of {st.limit.window} {st.limit.unit} quota used "
-                f"with {100 - st.elapsed_pct:.0f}% of the window left "
-                f"(pace {st.pace_ratio:.1f}x) — see `somm plans`.",
-                file=sys.stderr,
-            )
-    except Exception:
-        pass
 
 
 def _maybe_start_inprocess_workers(config: Config, repo: Repository):
@@ -1273,11 +1249,8 @@ class SommLLM:
         else:
             _warn_if_intelligence_loop_dormant(self.config, self.repo)
 
-        # Fleet registry + metered-plan pacing: quotas are shared across
-        # every project on this machine, so announce this DB and warn (once
-        # per process) when a metered plan is burning faster than its window.
+        # Pacing reads find this ledger when a route considers a metered plan.
         _register_project_once(self.config.project, self.config.db_path)
-        _warn_if_plans_off_pace(self._plan_governor)
 
     def register_workload(self, **kwargs):
         """Register a workload in the project repo AND mirror-if-enabled."""
@@ -2128,6 +2101,13 @@ class SommLLM:
             return att
         if provider is not None:
             chosen = self._pick_provider(provider)
+            if self._plan_governor is not None:
+                # An explicit pin keeps its routing behavior. Its own plan
+                # can still report an advisory using the regular decision cache.
+                try:
+                    self._plan_governor.decision(chosen.name)
+                except Exception:
+                    pass
             att.first = [chosen.name, model or getattr(chosen, "default_model", "") or ""]
             try:
                 att.resp, att.provider = attempt(chosen, req), chosen.name

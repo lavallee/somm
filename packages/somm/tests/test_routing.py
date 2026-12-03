@@ -425,6 +425,52 @@ def test_router_waits_until_cooldown_expires_then_succeeds(tmp_path, monkeypatch
     assert jitter_bounds == [(0.5, 2.0)]
 
 
+@pytest.mark.parametrize("first_paid_route", [None, "minimax"])
+def test_quota_reads_follow_eligible_routes(tmp_path, monkeypatch, capsys, first_paid_route):
+    from somm_core.models import Call
+    from somm_core.plans import Plan, PlanLimit
+
+    usage = _tmp_repo(tmp_path)
+    usage.write_call(Call(
+        id="paid-request", ts=datetime.now(UTC), project="rt", workload_id=None,
+        prompt_id=None, provider="minimax", model="model", tokens_in=1, tokens_out=1,
+        latency_ms=1, cost_usd=0, outcome=Outcome.OK, error_kind=None,
+        prompt_hash="p", response_hash="r",
+    ))
+    plans = {"minimax": Plan(provider="minimax", mode="metered", enforce=True,
+                             limits=[PlanLimit(window="5h", quota=1, unit="requests")])}
+    reads = []
+
+    def ledger_paths(**_kwargs):
+        reads.append(usage.db_path)
+        return [usage.db_path]
+
+    monkeypatch.setattr("somm.client.load_plans", lambda: plans)
+    monkeypatch.setattr("somm.client.fleet_db_paths", ledger_paths)
+    monkeypatch.setattr("somm.plan_governor._warned_plan_pace", set())
+    cfg = Config(db_dir=tmp_path / "private-client")
+    paid = ScriptedProvider("minimax", [_ok("paid")])
+    local = ScriptedProvider("ollama", [_ok("local")] * 3)
+    llm = SommLLM(config=cfg, providers=[paid, local])
+    try:
+        assert reads == []
+        assert llm.generate("hello", provider="ollama").text == "local"
+        assert reads == []
+        assert "minimax plan" not in capsys.readouterr().err
+
+        first = llm.generate("hello", provider=first_paid_route)
+        assert first.provider == (first_paid_route or "ollama")
+        assert reads == [usage.db_path]
+        assert "minimax plan" in capsys.readouterr().err
+
+        assert llm.generate("hello").provider == "ollama"
+        assert paid.calls == int(first_paid_route is not None)
+        assert reads == [usage.db_path]
+        assert "minimax plan" not in capsys.readouterr().err
+    finally:
+        llm.close()
+
+
 def test_generate_wait_deadline_records_one_error_row(tmp_path, monkeypatch):
     cfg = Config()
     cfg.project = "rt-client"
