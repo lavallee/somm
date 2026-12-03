@@ -131,6 +131,7 @@ def load(
     cwd: Path | None = None,
     *,
     prefer_registry: bool = False,
+    allow_unbound_registry: bool = True,
 ) -> Config:
     """Load config from env + ./pyproject.toml [tool.somm] + defaults.
 
@@ -142,18 +143,23 @@ def load(
     registered for that project in ``~/.somm/registry.json`` is used. Without
     it ``somm inbox list --project research-app`` run from another checkout
     would silently read this directory's ledger and report nothing.
+
+    Set ``allow_unbound_registry=False`` for external workspace writeback. An
+    implicit default project then uses only an existing workspace binding.
     """
     cwd = (cwd or Path.cwd()).resolve()
     project_root = _discover_project_root(cwd)
     cfg = Config()
     explicit_db_dir = False
     db_dir_base = cwd
+    project_bound = project is not None or bool(os.environ.get("SOMM_PROJECT"))
 
     pyproject = project_root / "pyproject.toml"
     if pyproject.exists():
         with pyproject.open("rb") as f:
             data = tomllib.load(f)
         somm_cfg = data.get("tool", {}).get("somm", {})
+        project_bound |= bool(somm_cfg.get("project"))
         for key in (
             "project", "mode", "ollama_url", "ollama_model", "key_profile",
             "claude_cli_model", "claude_cli_extra_args", "claude_cli_bin", "codex_cli_bin",
@@ -307,7 +313,7 @@ def load(
         cfg.db_dir = (cwd / ".somm").resolve()
     elif project_root != cwd and (project_root / ".somm").exists():
         cfg.db_dir = (project_root / ".somm").resolve()
-    elif (registered := registered_db_path(cfg.project)) is not None:
+    elif (allow_unbound_registry or project_bound) and (registered := registered_db_path(cfg.project)) is not None:
         cfg.db_dir = registered.parent.resolve()
         print(
             f"[somm] using registered DB at {registered.resolve()} ; set SOMM_DB_DIR to override",
