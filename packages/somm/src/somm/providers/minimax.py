@@ -39,8 +39,11 @@ def plan_remains(api_key: str, *, timeout: float = 10.0) -> dict | None:
     Returns {"interval_used_pct", "weekly_used_pct"} for text models, or None if it
     can't be read. MiniMax publishes percentages rather than token quotas, so this is
     the only authoritative view; ``plans.toml`` limits are estimates beside it.
+    When the response includes a valid current window, also return its reset
+    time as Unix seconds.
     """
     import json
+    import time
     import urllib.request
 
     req = urllib.request.Request(PLAN_REMAINS_URL, headers={"Authorization": f"Bearer {api_key}"})
@@ -48,9 +51,19 @@ def plan_remains(api_key: str, *, timeout: float = 10.0) -> dict | None:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.load(resp)
         general = next(m for m in data["model_remains"] if m.get("model_name") == "general")
-        return {
+        result = {
             "interval_used_pct": 100 - int(general["current_interval_remaining_percent"]),
             "weekly_used_pct": 100 - int(general["current_weekly_remaining_percent"]),
         }
+        now_ms = int(time.time() * 1000)
+        for period, prefix, duration_ms in (
+            ("interval", "", 5 * 60 * 60 * 1000),
+            ("weekly", "weekly_", 7 * 24 * 60 * 60 * 1000),
+        ):
+            start = general.get(prefix + "start_time")
+            end = general.get(prefix + "end_time")
+            if type(start) is int and type(end) is int and start <= now_ms < end and end - start == duration_ms:
+                result[period + "_resets_at"] = end / 1000
+        return result
     except Exception:  # noqa: BLE001 - absent or changed API: the caller reports "unknown"
         return None

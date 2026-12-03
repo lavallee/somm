@@ -54,9 +54,10 @@ def minimax_readings(env: dict | None = None) -> list[dict]:
         return []
     now = datetime.now(UTC).isoformat()
     return [
-        {"provider": "minimax", "plan": None, "window": window, "used_pct": float(pct),
-         "resets_at": None, "observed_at": now, "source": "minimax token_plan/remains"}
-        for window, pct in (("5h", live["interval_used_pct"]), ("7d", live["weekly_used_pct"]))
+        {"provider": "minimax", "plan": None, "window": window, "used_pct": float(live[period + "_used_pct"]),
+         "resets_at": _iso(live.get(period + "_resets_at")), "observed_at": now,
+         "source": "minimax token_plan/remains"}
+        for window, period in (("5h", "interval"), ("7d", "weekly"))
     ]
 
 
