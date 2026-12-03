@@ -1135,16 +1135,63 @@ def test_claude_harness_start_passes_the_prompt_as_stdin(tmp_path: Path, monkeyp
     assert _FLAG_PROMPT not in seen["argv"]
 
 
-@pytest.mark.parametrize("version", ["opencode v2.2.5", "1.4.0"])
-def test_opencode_puts_a_flag_like_prompt_after_end_of_options(tmp_path: Path, version) -> None:
+def test_opencode_v1_puts_a_flag_like_prompt_after_end_of_options(tmp_path: Path) -> None:
     argv = harnesses.get("opencode").build_argv(
         HarnessRequest(
             prompt=_FLAG_PROMPT, cwd=tmp_path, capture_dir=tmp_path,
-            executable=_fake_opencode(tmp_path, version),
+            executable=_fake_opencode(tmp_path, "1.4.0"),
         )
     )
     assert argv[-2:] == ["--", _FLAG_PROMPT]
     assert "--dangerously-skip-permissions" not in argv[:-1]
+
+
+def test_opencode_v2_sends_exact_prompt_on_stdin(tmp_path: Path, monkeypatch) -> None:
+    adapter = harnesses.get("opencode")
+    request = _request(
+        tmp_path, executable=_fake_opencode(tmp_path, "opencode v2.2.5"),
+        prompt=_FLAG_PROMPT + "\nKeep the newline.",
+    )
+    seen = {}
+
+    def fake_launch(argv, req, *, stdin_data=None, **kwargs):
+        seen.update(argv=argv, stdin_data=stdin_data)
+        return object()
+
+    monkeypatch.setattr("somm.harnesses.base.launch_process", fake_launch)
+    adapter.start(request)
+    assert seen["stdin_data"] == request.prompt
+    assert "--" not in seen["argv"]
+    assert request.prompt not in seen["argv"]
+
+
+def test_opencode_v2_model_comes_from_the_exact_native_assistant_message(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    import sqlite3
+
+    data = tmp_path / "opencode"
+    data.mkdir()
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    with sqlite3.connect(data / "opencode.db") as con:
+        con.execute("CREATE TABLE session_message (id, session_id, type, data)")
+        con.executemany("INSERT INTO session_message VALUES (?, ?, ?, ?)", [
+            ("msg1", "other", "assistant", '{"model":{"providerID":"fixture","id":"wrong"}}'),
+            ("msg2", "expected", "assistant", '{"model":{"providerID":"fixture","id":"wrong"}}'),
+            ("msg1", "expected", "assistant", '{"model":{"providerID":"fixture","id":"served"}}'),
+        ])
+    stdout = tmp_path / "stdout"
+    stderr = tmp_path / "stderr"
+    stderr.write_text("")
+    terminal = {"type": "step_finish", "sessionID": "expected",
+                "part": {"messageID": "msg1", "reason": "stop"}}
+    stdout.write_text(json.dumps(terminal) + "\n")
+    parsed = harnesses.get("opencode").inspect(stdout, stderr)
+    assert parsed.model == "fixture/served"
+    assert parsed.model_source == "opencode native assistant message"
+    terminal["part"]["messageID"] = "missing"
+    stdout.write_text(json.dumps(terminal) + "\n")
+    assert harnesses.get("opencode").inspect(stdout, stderr).model is None
 
 
 def test_codex_and_pi_keep_a_flag_like_prompt_after_end_of_options(tmp_path: Path) -> None:
