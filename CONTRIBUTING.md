@@ -16,6 +16,16 @@ uv run ruff check packages/ tests/
 
 That's it — no separate venv bootstrapping, no Docker required.
 
+The default suite uses test doubles for Ollama. To run the four native
+smoke tests, pass an explicit Ollama endpoint with suitable text and
+embedding models already installed. An isolated endpoint keeps shared
+model residency and load outside the test.
+
+```bash
+uv run pytest packages/somm/tests -k live_ollama \
+  --live-ollama-url http://127.0.0.1:18187
+```
+
 ## Monorepo layout
 
 - `packages/somm` — the library: client, routing, sommelier, CLI (`somm`)

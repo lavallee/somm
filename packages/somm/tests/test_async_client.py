@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import inspect
-import os
 import threading
 from pathlib import Path
 
@@ -386,44 +385,13 @@ async def test_astream_yields_and_writes_sync_stream_telemetry(tmp_path: Path) -
     assert rows[0][2] >= 0
 
 
-def _ollama_live() -> bool:
-    url = os.environ.get("SOMM_OLLAMA_URL", "http://localhost:11434")
-    try:
-        return httpx.get(f"{url}/api/tags", timeout=1.0).status_code == 200
-    except Exception:
-        return False
-
-
-def _ollama_test_model() -> str | None:
-    configured = os.environ.get("SOMM_OLLAMA_MODEL")
-    if configured:
-        return configured
-    url = os.environ.get("SOMM_OLLAMA_URL", "http://localhost:11434")
-    try:
-        response = httpx.get(f"{url}/api/tags", timeout=1.0)
-        response.raise_for_status()
-        names = [
-            model.get("name") or model.get("model") or ""
-            for model in response.json().get("models", [])
-        ]
-        if "qwen2.5:7b" in names:
-            return "qwen2.5:7b"
-        return next((name for name in names if name and "embed" not in name.lower()), None)
-    except Exception:
-        return None
-
-
 @pytest.mark.asyncio
-@pytest.mark.skipif(not _ollama_live(), reason="no local ollama")
-async def test_agenerate_against_live_ollama(tmp_path: Path) -> None:
+async def test_agenerate_against_live_ollama(tmp_path: Path, live_ollama_text) -> None:
     """Exercise the public async path end to end against a real provider."""
     from somm.providers.ollama import OllamaProvider
 
-    model = _ollama_test_model()
-    if not model:
-        pytest.skip("ollama reachable but has no generation model installed")
-    url = os.environ.get("SOMM_OLLAMA_URL", "http://localhost:11434")
-    provider = OllamaProvider(base_url=url, default_model=model, timeout=120.0)
+    url, model = live_ollama_text
+    provider = OllamaProvider(base_url=url, default_model=model, timeout=120.0, keep_alive="")
     llm = SommLLM(config=_tmp_config(tmp_path, project="async-live"), providers=[provider])
     try:
         result = await llm.agenerate(

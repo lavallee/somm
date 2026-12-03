@@ -12,6 +12,42 @@ import os
 import pytest
 
 
+def pytest_addoption(parser):
+    group = parser.getgroup("live Ollama")
+    group.addoption(
+        "--live-ollama-url",
+        help="Opt in to Ollama smoke tests at this explicit endpoint.",
+    )
+    group.addoption("--live-ollama-model", help="Text model for the opt-in Ollama smoke tests.")
+
+
+@pytest.fixture(scope="session")
+def live_ollama(pytestconfig):
+    url = pytestconfig.getoption("--live-ollama-url")
+    if not url:
+        pytest.skip("live Ollama requires --live-ollama-url")
+
+    import httpx
+
+    url = url.rstrip("/")
+    with httpx.Client(trust_env=False, timeout=2) as client:
+        response = client.get(f"{url}/api/tags")
+        response.raise_for_status()
+    names = [model["name"] for model in response.json()["models"] if model.get("name")]
+    return url, names
+
+
+@pytest.fixture(scope="session")
+def live_ollama_text(live_ollama, pytestconfig):
+    url, names = live_ollama
+    model = pytestconfig.getoption("--live-ollama-model")
+    if model is None:
+        model = next((name for name in names if "embed" not in name.lower()), None)
+    if not model:
+        pytest.skip("Ollama has no text model installed")
+    return url, model
+
+
 @pytest.fixture(autouse=True)
 def _isolate_somm_machine_state(tmp_path_factory, monkeypatch):
     # The developer's own SOMM_* policy must not leak in: an operator shell
