@@ -8,6 +8,8 @@ from pathlib import Path
 
 from somm import gpu_spend
 from somm.cli import main
+from somm.providers.base import ProviderHealth
+from somm.providers.ollama import OllamaProvider
 from somm_core.config import Config
 from somm_core.repository import Repository
 
@@ -134,6 +136,7 @@ def test_cli_missing_directory(tmp_path, monkeypatch, capsys):
 
 def test_doctor_line_only_when_receipts_exist(tmp_path, monkeypatch, capsys):
     _cli_env(tmp_path, monkeypatch)
+    monkeypatch.setattr(OllamaProvider, "health", lambda self: ProviderHealth(False, "offline fixture"))
     monkeypatch.setenv("SOMM_GIPPER_RECEIPTS", str(tmp_path / "receipts"))
     main(["doctor"])
     assert "gipper:" not in capsys.readouterr().out
