@@ -1,5 +1,5 @@
 {
- "generated_on": "2026-11-25",
+ "generated_on": "2026-12-03",
  "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
  "license": "MIT (LiteLLM); see source",
  "models": [
@@ -709,10 +709,10 @@
   {
    "provider": "gemini",
    "model": "gemini-4-argon",
-   "price_in_per_1m": 2.0,
-   "price_out_per_1m": 10.0,
+   "price_in_per_1m": 4.0,
+   "price_out_per_1m": 20.0,
    "context_window": 1048576,
-   "cache_read_per_1m": 0.1,
+   "cache_read_per_1m": 0.2,
    "capabilities": {
     "tools": true,
     "vision": true
@@ -721,10 +721,10 @@
   {
    "provider": "gemini",
    "model": "gemini-4-carbon",
-   "price_in_per_1m": 2.0,
-   "price_out_per_1m": 10.0,
+   "price_in_per_1m": 4.0,
+   "price_out_per_1m": 20.0,
    "context_window": 1048576,
-   "cache_read_per_1m": 0.1,
+   "cache_read_per_1m": 0.2,
    "capabilities": {
     "tools": true,
     "vision": true
@@ -1196,11 +1196,11 @@
   {
    "provider": "openai",
    "model": "daybreak-blue-latest",
-   "price_in_per_1m": 4.0,
-   "price_out_per_1m": 20.0,
+   "price_in_per_1m": 5.0,
+   "price_out_per_1m": 30.0,
    "context_window": 922000,
-   "cache_read_per_1m": 0.4,
-   "cache_write_per_1m": 5.0,
+   "cache_read_per_1m": 0.5,
+   "cache_write_per_1m": 6.25,
    "capabilities": {
     "tools": true,
     "vision": true
@@ -2123,11 +2123,11 @@
   {
    "provider": "openai",
    "model": "gpt-5.6",
-   "price_in_per_1m": 4.0,
-   "price_out_per_1m": 20.0,
+   "price_in_per_1m": 5.0,
+   "price_out_per_1m": 30.0,
    "context_window": 922000,
-   "cache_read_per_1m": 0.4,
-   "cache_write_per_1m": 5.0,
+   "cache_read_per_1m": 0.5,
+   "cache_write_per_1m": 6.25,
    "capabilities": {
     "tools": true,
     "vision": true
@@ -2162,11 +2162,11 @@
   {
    "provider": "openai",
    "model": "gpt-5.6-sol",
-   "price_in_per_1m": 4.0,
-   "price_out_per_1m": 20.0,
+   "price_in_per_1m": 5.0,
+   "price_out_per_1m": 30.0,
    "context_window": 922000,
-   "cache_read_per_1m": 0.4,
-   "cache_write_per_1m": 5.0,
+   "cache_read_per_1m": 0.5,
+   "cache_write_per_1m": 6.25,
    "capabilities": {
     "tools": true,
     "vision": true
@@ -2440,11 +2440,11 @@
   {
    "provider": "openai",
    "model": "gpt-daybreak-blue-latest",
-   "price_in_per_1m": 4.0,
-   "price_out_per_1m": 20.0,
+   "price_in_per_1m": 5.0,
+   "price_out_per_1m": 30.0,
    "context_window": 922000,
-   "cache_read_per_1m": 0.4,
-   "cache_write_per_1m": 5.0,
+   "cache_read_per_1m": 0.5,
+   "cache_write_per_1m": 6.25,
    "capabilities": {
     "tools": true,
     "vision": true
@@ -2792,6 +2792,7 @@
    "price_out_per_1m": 40.0,
    "context_window": null,
    "cache_read_per_1m": 0.2,
+   "cache_write_per_1m": 10.0,
    "capabilities": {
     "tools": true
    }
@@ -2814,6 +2815,7 @@
    "price_out_per_1m": 0.5,
    "context_window": null,
    "cache_read_per_1m": 0.01,
+   "cache_write_per_1m": 0.125,
    "capabilities": {
     "tools": true
    }
@@ -2880,6 +2882,7 @@
    "price_out_per_1m": 20.0,
    "context_window": null,
    "cache_read_per_1m": 0.2,
+   "cache_write_per_1m": 5.0,
    "capabilities": {
     "tools": true
    }
@@ -2924,6 +2927,7 @@
    "price_out_per_1m": 10.0,
    "context_window": null,
    "cache_read_per_1m": 0.1,
+   "cache_write_per_1m": 2.5,
    "capabilities": {
     "tools": true
    }
@@ -3063,10 +3067,10 @@
   {
    "provider": "perplexity",
    "model": "google/gemini-4-argon",
-   "price_in_per_1m": 2.0,
-   "price_out_per_1m": 10.0,
+   "price_in_per_1m": 4.0,
+   "price_out_per_1m": 20.0,
    "context_window": null,
-   "cache_read_per_1m": 0.1,
+   "cache_read_per_1m": 0.2,
    "capabilities": {
     "tools": true
    }
@@ -3074,10 +3078,10 @@
   {
    "provider": "perplexity",
    "model": "google/gemini-4-carbon",
-   "price_in_per_1m": 2.0,
-   "price_out_per_1m": 10.0,
+   "price_in_per_1m": 4.0,
+   "price_out_per_1m": 20.0,
    "context_window": null,
-   "cache_read_per_1m": 0.1,
+   "cache_read_per_1m": 0.2,
    "capabilities": {
     "tools": true
    }
@@ -3089,6 +3093,17 @@
    "price_out_per_1m": 7.5,
    "context_window": null,
    "cache_read_per_1m": 0.075,
+   "capabilities": {
+    "tools": true
+   }
+  },
+  {
+   "provider": "perplexity",
+   "model": "google/gemini-4-neon",
+   "price_in_per_1m": 3.0,
+   "price_out_per_1m": 15.0,
+   "context_window": null,
+   "cache_read_per_1m": 0.15,
    "capabilities": {
     "tools": true
    }
@@ -3245,6 +3260,7 @@
    "price_out_per_1m": 1.2,
    "context_window": null,
    "cache_read_per_1m": 0.02,
+   "cache_write_per_1m": 0.25,
    "capabilities": {
     "tools": true
    }
@@ -3256,6 +3272,7 @@
    "price_out_per_1m": 20.0,
    "context_window": null,
    "cache_read_per_1m": 0.4,
+   "cache_write_per_1m": 5.0,
    "capabilities": {
     "tools": true
    }
@@ -3267,6 +3284,7 @@
    "price_out_per_1m": 12.0,
    "context_window": null,
    "cache_read_per_1m": 0.2,
+   "cache_write_per_1m": 2.5,
    "capabilities": {
     "tools": true
    }
@@ -3290,6 +3308,7 @@
    "price_out_per_1m": 0.5,
    "context_window": null,
    "cache_read_per_1m": 0.01,
+   "cache_write_per_1m": 0.125,
    "capabilities": {
     "tools": true
    }
@@ -3301,6 +3320,7 @@
    "price_out_per_1m": 10.0,
    "context_window": null,
    "cache_read_per_1m": 0.2,
+   "cache_write_per_1m": 2.5,
    "capabilities": {
     "tools": true
    }
@@ -3312,6 +3332,7 @@
    "price_out_per_1m": 10.0,
    "context_window": null,
    "cache_read_per_1m": 0.1,
+   "cache_write_per_1m": 2.5,
    "capabilities": {
     "tools": true
    }
