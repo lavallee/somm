@@ -1271,6 +1271,10 @@ def test_ollama_model_residency_and_durations_across_call_paths(tmp_path, monkey
     timings = [json.loads(row["routing_json"])["ollama_timing_ns"] for row in rows]
     assert timings.count({"total_duration": 60, "load_duration": 0, "eval_duration": 30}) == 3
     assert {"total_duration": 40} in timings
+    requested = [json.loads(row["routing_json"]).get("ollama_keep_alive_requested") for row in rows]
+    assert requested.count("5m") == 2
+    assert requested.count("1h") == 1
+    assert requested.count(None) == 1
 
 
 def test_ollama_think_config_threads_through_client(tmp_path, monkeypatch):
