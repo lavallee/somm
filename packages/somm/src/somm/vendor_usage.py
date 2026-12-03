@@ -10,6 +10,8 @@ quota, and never refresh or rewrite anyone's credentials:
 - **codex-cli**: the newest ``rate_limits`` event in Codex's own session logs
   (``$CODEX_HOME/sessions``). Passive and credential-free. It is only as fresh
   as the last Codex turn on this host, so every reading carries ``observed_at``.
+  An explicit live refresh reads the active Codex login's quota via a read-only
+  account RPC. This can see a reset before the next model turn.
 
 Each reading is ``{provider, plan, window, used_pct, resets_at, observed_at,
 source}`` plus provider extras. A reader that cannot see anything returns ``[]``.
@@ -24,6 +26,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -120,6 +123,54 @@ def codex_readings(codex_home: str | os.PathLike | None = None) -> list[dict]:
             })
         return out
     return []
+
+
+def live_codex_readings(*, timeout: float = 5.0) -> list[dict]:
+    """Current login's valid Codex windows, without starting a model turn."""
+    from somm.codex_account import account_rpc, codex_rate_limit_roots
+
+    result = account_rpc("account/rateLimits/read", timeout=timeout)
+    now = time.time()
+    windows: dict[str, dict] = {}
+    for root in codex_rate_limit_roots(result):
+        for slot in ("primary", "secondary"):
+            window = root.get(slot)
+            if not isinstance(window, dict):
+                continue
+            minutes = window.get("windowDurationMins")
+            used = window.get("usedPercent")
+            reset = window.get("resetsAt")
+            if (type(minutes) is not int or minutes <= 0
+                    or type(used) not in (float, int) or not 0 <= used <= 100
+                    or type(reset) is not int or reset <= now):
+                continue
+            label = _window_label(minutes)
+            if label in windows and windows[label]["used_pct"] >= used:
+                continue
+            try:
+                resets_at = _iso(reset)
+            except (OSError, OverflowError, ValueError):
+                continue
+            credits = root.get("credits")
+            windows[label] = {
+                "provider": "codex-cli", "plan": root.get("planType"), "window": label,
+                "used_pct": float(used), "resets_at": resets_at, "observed_at": _iso(now),
+                "source": "codex account RPC", "limit_reached": root.get("rateLimitReachedType"),
+                "credits_balance": credits.get("balance") if isinstance(credits, dict) else None,
+            }
+    return list(windows.values())
+
+
+def _codex_windows(refresh: bool) -> list[dict]:
+    if refresh:
+        try:
+            live = live_codex_readings()
+        except (OSError, RuntimeError, TimeoutError, ValueError):
+            live = []
+        if live:
+            return live
+        return [{**row, "live_refresh": "unavailable"} for row in codex_readings()]
+    return codex_readings()
 
 
 # --- prepaid balances ---------------------------------------------------------------
@@ -244,10 +295,10 @@ def balances(env: dict | None = None) -> list[dict]:
     return out
 
 
-def vendor_readings(env: dict | None = None) -> list[dict]:
+def vendor_readings(env: dict | None = None, *, refresh_codex: bool = False) -> list[dict]:
     """Every vendor-reported window this host can see. Never raises."""
     out: list[dict] = []
-    for reader in (lambda: minimax_readings(env), codex_readings):
+    for reader in (lambda: minimax_readings(env), lambda: _codex_windows(refresh_codex)):
         try:
             out += reader()
         except Exception:  # noqa: BLE001 - one vendor's change must not hide the others

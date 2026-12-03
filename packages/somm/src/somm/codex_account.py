@@ -73,8 +73,10 @@ def account_rpc(method: str, *, binary: str | None = None, timeout: float = 15) 
         thread.join(timeout=1)
 
 
-def weekly_quota(result: dict, *, now: float | None = None) -> WeeklyQuota:
-    now = time.time() if now is None else now
+def codex_rate_limit_roots(result: dict) -> list[dict]:
+    """Return Codex's own quota, excluding other products in the RPC response."""
+    if not isinstance(result, dict):
+        return []
     roots = []
     by_id = result.get("rateLimitsByLimitId") or {}
     if isinstance(by_id, dict) and isinstance(by_id.get("codex"), dict):
@@ -82,8 +84,13 @@ def weekly_quota(result: dict, *, now: float | None = None) -> WeeklyQuota:
     top = result.get("rateLimits")
     if isinstance(top, dict) and top.get("limitId") in (None, "codex"):
         roots.append(top)
+    return roots
+
+
+def weekly_quota(result: dict, *, now: float | None = None) -> WeeklyQuota:
+    now = time.time() if now is None else now
     windows = []
-    for root in roots:
+    for root in codex_rate_limit_roots(result):
         for name in ("primary", "secondary"):
             window = root.get(name)
             if not isinstance(window, dict) or window.get("windowDurationMins") != 10080:
