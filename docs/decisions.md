@@ -130,7 +130,8 @@ criteria intact, pass `{"wire": question}` instead of the shorthand fields
 `ask`, `labels`, or `scale`. This accepts TypeSafe `noul`, `choice`, and `score`
 question objects represented as JSON dictionaries, with an optional
 `min_p` alongside `wire`. Somm forwards the authored question and applies
-the same workload admission and one-request ledger accounting.
+the same workload admission and one-request ledger accounting. Pass
+`correlation_id` on the batch to join that ledger row to a caller receipt.
 
 Two request options exist only on `decide_many`, so `decide` keeps exactly
 its 0.25.0 signature (to use them for one question, pass one question):
