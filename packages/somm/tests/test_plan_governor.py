@@ -8,7 +8,7 @@ from somm_core.plans import Plan, PlanLimit
 from somm_core.repository import Repository
 
 
-def test_governor_blocks_enforced_learned_exhausted_limit(tmp_path):
+def test_governor_blocks_enforced_learned_exhausted_limit(tmp_path, monkeypatch):
     repo = Repository(tmp_path / "calls.sqlite")
     repo.write_call(
         Call(
@@ -47,4 +47,9 @@ def test_governor_blocks_enforced_learned_exhausted_limit(tmp_path):
     }
     governor = PlanGovernor(plans, lambda: [repo.db_path], ttl_s=0)
 
+    def broken_stderr(*args, **kwargs):
+        raise TypeError("advisory output cannot be written")
+
+    monkeypatch.setattr("somm.plan_governor.print", broken_stderr, raising=False)
+    monkeypatch.setattr("somm.plan_governor._warned_plan_pace", set())
     assert governor.decision("claude-cli") == "block"
