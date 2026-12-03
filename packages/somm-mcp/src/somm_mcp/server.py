@@ -247,6 +247,7 @@ def build_server(
         exclude_models: list[str] | None = None,
         include_meta_routers: bool = False,
         unknown_capability_penalty: float = 0.9,
+        max_ollama_weight_bytes: int | None = None,
     ) -> dict:
         """Rank candidate (provider, model) pairs against the given constraints.
 
@@ -282,6 +283,10 @@ def build_server(
             unknown_capability_penalty: score multiplier for models with
               unknown (not known-lacking) capabilities. Default 0.9. Set
               to 1.0 to score unknowns identically to known-yes.
+            max_ollama_weight_bytes: optional positive ceiling on observed
+              local Ollama model weight file size. Excludes oversized or
+              unmeasured Ollama models. Runtime admission must account for
+              memory used by the context, caches and other workloads.
         """
         from somm.sommelier import AdviseConstraints, consult
 
@@ -299,6 +304,7 @@ def build_server(
             exclude_models=list(exclude_models) if exclude_models else None,
             include_meta_routers=include_meta_routers,
             unknown_capability_penalty=unknown_capability_penalty,
+            max_ollama_weight_bytes=max_ollama_weight_bytes,
         )
         result = consult(
             repo,

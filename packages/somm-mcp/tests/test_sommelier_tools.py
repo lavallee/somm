@@ -80,6 +80,35 @@ async def test_advise_returns_ranked_vision_candidates(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_advise_ollama_weight_ceiling_keeps_exact_bound_and_hosted_models(tmp_path):
+    from somm_mcp.server import build_server
+
+    cfg = _tmp_cfg(tmp_path)
+    repo = Repository(cfg.db_path)
+    for name, size in [("fits", 100), ("too-large", 101), ("unmeasured", None)]:
+        write_intel(repo, "ollama", name, 0.0, 0.0, 4096,
+                    {"text": True, "size": size}, "ollama-local")
+    write_intel(repo, "openrouter", "hosted", 0.0, 0.0, 4096, {"text": True}, "openrouter")
+    server = build_server(config=cfg)
+    result = await _call(
+        server, "somm_advise", question="what fits the local artifact ceiling",
+        capabilities=["text"], providers=["ollama", "openrouter"], free_only=True,
+        max_ollama_weight_bytes=100,
+    )
+    sizes = {row["model"]: row["ollama_weight_bytes"] for row in result["candidates"]}
+    assert sizes == {"fits": 100, "hosted": None}
+    assert result["constraints"]["max_ollama_weight_bytes"] == 100
+
+    narrowed = await _call(
+        server, "somm_advise", question="what fits a smaller ceiling",
+        capabilities=["text"], providers=["ollama"], free_only=True, max_ollama_weight_bytes=99,
+    )
+    assert narrowed["candidates"] == []
+    assert "1 unmeasured Ollama model weights" in narrowed["note"]
+    assert "2 Ollama model weights above the ceiling" in narrowed["note"]
+
+
+@pytest.mark.asyncio
 async def test_record_decision_mirrors_to_global(tmp_path, monkeypatch):
     cfg = _tmp_cfg(tmp_path)
     monkeypatch.setenv("SOMM_GLOBAL_PATH", str(cfg.cross_project_path))
