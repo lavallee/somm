@@ -20,6 +20,7 @@ Or automatically via the service's scheduler loop (D3d).
 from __future__ import annotations
 
 import logging
+from time import monotonic
 from typing import TYPE_CHECKING
 
 import httpx
@@ -81,7 +82,7 @@ class ModelIntelWorker:
         for fn, key in (
             (self._refresh_models_dev, "models_dev"),
             (self._refresh_openrouter, "openrouter"),
-            (self._refresh_ollama, "ollama"),
+            (self.refresh_ollama, "ollama"),
         ):
             try:
                 summary[key] = fn()
@@ -204,42 +205,88 @@ class ModelIntelWorker:
             n += 1
         return n
 
-    def _refresh_ollama(self) -> int:
-        try:
-            with httpx.Client(timeout=self.timeout) as client:
-                r = client.get(f"{self.ollama_url}/api/tags")
-                r.raise_for_status()
-                data = r.json()
-        except Exception as e:
-            raise RuntimeError(f"ollama probe failed: {e}") from e
+    def refresh_ollama(self) -> int:
+        """Refresh local metadata without pulling or running any models."""
+        with httpx.Client(timeout=self.timeout) as client:
+            response = client.get(f"{self.ollama_url}/api/tags")
+            response.raise_for_status()
+            models = response.json()["models"]
+            if not isinstance(models, list):
+                raise ValueError("ollama models must be a list")
+            # Keep enrichment bounded independently of the installed catalog size.
+            deadline = monotonic() + self.timeout
+            count = 0
+            for item in models:
+                if not isinstance(item, dict):
+                    continue
+                name = item.get("name") or item.get("model")
+                if not isinstance(name, str) or not name.strip() or _remote_ollama_model(name, item):
+                    continue
+                details = item.get("details") or {}
+                if not isinstance(details, dict):
+                    details = {}
+                capabilities = {
+                    "size": item.get("size"),
+                    "family": details.get("family"),
+                    "format": details.get("format"),
+                    "parameter_size": details.get("parameter_size"),
+                }
+                remaining = deadline - monotonic()
+                metadata = _ollama_model_metadata(client, self.ollama_url, name, remaining)
+                if _remote_ollama_model(name, metadata):
+                    continue
+                native_caps = metadata.get("capabilities")
+                if isinstance(native_caps, list) and native_caps and all(
+                    isinstance(value, str) for value in native_caps
+                ):
+                    capabilities.update({
+                        "text": "completion" in native_caps,
+                        "embedding": "embedding" in native_caps,
+                        "vision": "vision" in native_caps,
+                        "tools": "tools" in native_caps,
+                        "thinking": "thinking" in native_caps,
+                    })
+                context_window = None
+                model_info = metadata.get("model_info")
+                if isinstance(model_info, dict):
+                    architecture = model_info.get("general.architecture")
+                    length = model_info.get(f"{architecture}.context_length")
+                    if type(length) is int and length > 0:
+                        context_window = length
+                write_intel(
+                    self.repo,
+                    provider="ollama",
+                    model=name,
+                    price_in_per_1m=0.0,
+                    price_out_per_1m=0.0,
+                    context_window=context_window,
+                    capabilities=capabilities,
+                    source="ollama-local",
+                )
+                count += 1
+        return count
 
-        n = 0
-        for m in data.get("models", []):
-            name = m.get("name") or m.get("model")
-            if not name:
-                continue
-            details = m.get("details") or {}
-            ctx = None
-            # Ollama's details occasionally expose context via modelfile;
-            # leave as None for now — library still works without it.
-            caps = {
-                "size": m.get("size"),
-                "family": details.get("family"),
-                "format": details.get("format"),
-                "parameter_size": details.get("parameter_size"),
-            }
-            write_intel(
-                self.repo,
-                provider="ollama",
-                model=name,
-                price_in_per_1m=0.0,
-                price_out_per_1m=0.0,
-                context_window=ctx,
-                capabilities=caps,
-                source="ollama-local",
-            )
-            n += 1
-        return n
+
+def _remote_ollama_model(name: str, metadata: dict) -> bool:
+    return bool(
+        name.lower().endswith((":cloud", "-cloud"))
+        or metadata.get("remote_model")
+        or metadata.get("remote_host")
+    )
+
+
+def _ollama_model_metadata(
+    client: httpx.Client, base_url: str, model: str, remaining: float,
+) -> dict:
+    if remaining <= 0:
+        return {}
+    try:
+        response = client.post(f"{base_url}/api/show", json={"model": model}, timeout=min(remaining, 1.0))
+        response.raise_for_status()
+        metadata = response.json()
+    except (httpx.HTTPError, ValueError):
+        return {}
+    return metadata if isinstance(metadata, dict) else {}
 
 
 def _parse_price_per_token(raw) -> float | None:
