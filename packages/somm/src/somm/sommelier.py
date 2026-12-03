@@ -237,7 +237,7 @@ def _advise_with_reasons(
         pm = f"{provider}/{model}"
         canonical_id = _canonical_model_id(provider, model, alias_map)
 
-        if exclude_patterns and _fnmatches_any(pm, exclude_patterns):
+        if model == "*" or (exclude_patterns and _fnmatches_any(pm, exclude_patterns)):
             filter_stats["excluded"] += 1
             continue
         if not constraints.include_meta_routers and _fnmatches_any(pm, META_ROUTER_PATTERNS):
@@ -268,11 +268,18 @@ def _advise_with_reasons(
                 continue
 
         reasons: list[str] = []
+        if provider == "ollama" and r["source"] == "ollama-local":
+            metadata = r["capabilities"]
+            weight_bytes = metadata.get("size") if isinstance(metadata, dict) else None
+            if type(weight_bytes) is int and weight_bytes > 0:
+                reasons.append(f"installed weights {weight_bytes / 2**30:.2f} GiB")
         price_in = r["price_in_per_1m"] or 0.0
         price_out = r["price_out_per_1m"] or 0.0
         ctx = r["context_window"]
 
-        if price_in == 0 and price_out == 0:
+        if r["price_in_per_1m"] is None or r["price_out_per_1m"] is None:
+            reasons.append("price incomplete")
+        elif price_in == 0 and price_out == 0:
             reasons.append("free")
         else:
             reasons.append(f"${price_in:.2f}/${price_out:.2f} per 1M in/out")
@@ -888,7 +895,7 @@ def _fetch_intel(repo: Repository, c: AdviseConstraints) -> list[dict]:
         clauses.append(f"provider IN ({placeholders})")
         params.extend(c.providers)
     if c.free_only:
-        clauses.append("(COALESCE(price_in_per_1m, 0) = 0 AND COALESCE(price_out_per_1m, 0) = 0)")
+        clauses.append("(price_in_per_1m = 0 AND price_out_per_1m = 0)")
     else:
         if c.max_price_in_per_1m is not None:
             clauses.append("(price_in_per_1m IS NULL OR price_in_per_1m <= ?)")

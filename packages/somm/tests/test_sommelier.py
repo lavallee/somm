@@ -86,13 +86,17 @@ def test_advise_hard_filters_non_vision_when_required(tmp_path):
     assert ("openrouter", "google/gemma-3-27b-it:free") in names
 
 
-def test_advise_free_only_excludes_paid(tmp_path):
+def test_advise_free_only_needs_known_zero_prices_and_concrete_route(tmp_path):
     repo = _tmp_repo(tmp_path)
     _seed_intel(repo)
+    write_intel(repo, "ollama", "*", 0.0, 0.0, None, None, "test")
+    write_intel(repo, "openrouter", "unknown-price", 0.0, None, None, None, "test")
     cands = advise(repo, AdviseConstraints(free_only=True))
+    assert cands
     for c in cands:
-        assert (c.price_in_per_1m or 0) == 0
-        assert (c.price_out_per_1m or 0) == 0
+        assert c.price_in_per_1m == 0
+        assert c.price_out_per_1m == 0
+    assert not {"*", "unknown-price"}.intersection(c.model for c in cands)
 
 
 def test_advise_provider_whitelist(tmp_path):
