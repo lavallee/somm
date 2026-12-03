@@ -37,13 +37,19 @@ def _warn_if_off_pace(status: LimitStatus) -> None:
         return
     _warned_plan_pace.add(status.provider)
     try:
-        print(
-            f"[somm] {status.provider} plan {status.plan_name or '(metered)'}: "
-            f"{status.used_pct:.0f}% of {status.limit.window} {status.limit.unit} quota used "
-            f"with {100 - status.elapsed_pct:.0f}% of the window left "
-            f"(pace {status.pace_ratio:.1f}x) — see `somm plans`.",
-            file=sys.stderr,
-        )
+        prefix = f"[somm] {status.provider} plan {status.plan_name or '(metered)'}"
+        if status.limit.is_rolling():
+            usage = (
+                f"local ledger usage is {status.used_pct:.0f}% of the configured "
+                f"rolling {status.limit.window} {status.limit.unit} limit"
+            )
+        else:
+            usage = (
+                f"{status.used_pct:.0f}% of {status.limit.window} {status.limit.unit} quota used "
+                f"with {100 - status.elapsed_pct:.0f}% of the window left "
+                f"(pace {status.pace_ratio:.1f}x)"
+            )
+        print(f"{prefix}: {usage}. See `somm plans` for provider quota readings.", file=sys.stderr)
     except Exception:
         # Advisory output must never bypass a routing limit.
         pass
