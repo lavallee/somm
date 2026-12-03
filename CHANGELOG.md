@@ -7,6 +7,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Added
+- `somm plans --refresh-codex` can read the active Codex login's current quota
+  before a new model turn, using retained session evidence if the read fails.
+
 ### Fixed
 - Ollama embedding calls accept a per-request HTTP timeout and record context
   length rejections as `SommInputTooLong`, including legacy HTTP 500 responses.
