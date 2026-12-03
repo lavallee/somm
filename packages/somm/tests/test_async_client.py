@@ -167,6 +167,36 @@ async def test_agenerate_matches_sync_telemetry_row_shape(tmp_path: Path) -> Non
 
 
 @pytest.mark.asyncio
+async def test_aembed_passes_http_timeout_and_records_context_rejection(tmp_path, monkeypatch):
+    from somm.providers.ollama import OllamaProvider
+
+    requests = []
+
+    def embed(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(500, json={"error": "the input length exceeds the context length"})
+
+    provider = OllamaProvider(timeout=120)
+    with httpx.Client(transport=httpx.MockTransport(embed)) as http:
+        monkeypatch.setattr(provider, "_client", lambda: http)
+        llm = SommLLM(config=_tmp_config(tmp_path), providers=[provider])
+        try:
+            result = await llm.aembed("overlong text", workload="embedding", timeout=2.5)
+        finally:
+            llm.close()
+
+    with llm.repo._open() as conn:
+        row = conn.execute("SELECT error_kind FROM calls WHERE id = ?", (result.call_id,)).fetchone()
+
+    assert len(requests) == 1
+    assert requests[0].url.path == "/api/embeddings"
+    assert requests[0].extensions["timeout"]["read"] == 2.5
+    assert result.outcome == Outcome.UPSTREAM_ERROR
+    assert result.error_kind == row[0] == "SommInputTooLong"
+    assert result.embedding == []
+
+
+@pytest.mark.asyncio
 async def test_aembed_matches_sync_telemetry_row_shape(tmp_path: Path) -> None:
     provider = FakeOllamaProvider()
     llm = SommLLM(config=_tmp_config(tmp_path), providers=[provider])

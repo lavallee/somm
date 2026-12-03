@@ -157,6 +157,7 @@ class SommChunk:
 class SommEmbedRequest:
     text: str
     model: str | None = None  # None = provider's default embed model
+    timeout_s: float | None = None
 
 
 @dataclass(slots=True)
