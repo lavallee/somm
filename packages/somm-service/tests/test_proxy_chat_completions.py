@@ -575,3 +575,30 @@ def test_budget_refusal_does_not_trigger_openai_sdk_transport_retries():
         with pytest.raises(openai.RateLimitError):
             client.chat.completions.create(model='pinned-strong', messages=[{'role':'user','content':'Synthetic request'}])
     assert len(attempts) == 1
+
+
+def test_legacy_chat_records_validated_caller_correlation(tmp_path):
+    cfg = _cfg(tmp_path)
+    repo = Repository(cfg.db_path)
+    repo.register_workload(name="fixture", project=cfg.project)
+    app = create_app(cfg)
+    base = list(_auth_headers(app, **{"x-somm-workload": "fixture"}).items())
+    body = {"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "fixture"}]}
+    work_id = "frampton:" + "a" * 64
+    header = ("x-somm-correlation-id", work_id)
+    with TestClient(app) as client, patch("somm_service.proxy.litellm.completion", return_value=_fake_chat_response()) as upstream:
+        response = client.post("/v1/chat/completions", json=body, headers=base + [header])
+        legacy = client.post("/v1/chat/completions", json=body, headers=base)
+        duplicate = client.post("/v1/chat/completions", json=body, headers=base + [header, header])
+        malformed = client.post("/v1/chat/completions", json=body,
+                                headers=base + [("x-somm-correlation-id", "household note")])
+
+    assert response.status_code == legacy.status_code == 200
+    assert response.json() == legacy.json()
+    assert "x-somm-call-id" not in legacy.headers
+    assert duplicate.status_code == malformed.status_code == 400
+    assert upstream.call_count == 2
+    assert all("correlation" not in str(call.kwargs).lower() for call in upstream.call_args_list)
+    with repo._open() as conn:
+        assert conn.execute("select correlation_id from calls where id=?", (response.headers["x-somm-call-id"],)).fetchone() == (work_id,)
+        assert conn.execute("select count(*) from calls where correlation_id is null").fetchone() == (1,)

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import math
 import time
 import uuid
@@ -814,6 +815,9 @@ async def messages_endpoint(request: Request) -> Response:
     return JSONResponse(response_body)
 
 
+_CORRELATION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
+
+
 async def chat_completions_endpoint(request: Request) -> JSONResponse:
     """POST /v1/chat/completions — OpenAI-compatible chat proxy."""
     cfg = request.app.state.config
@@ -845,6 +849,15 @@ async def chat_completions_endpoint(request: Request) -> JSONResponse:
             message="request body must be a JSON object",
             status=400,
         )
+
+    correlation_ids = request.headers.getlist("x-somm-correlation-id")
+    if correlation_ids and (len(correlation_ids) != 1 or not _CORRELATION_ID.fullmatch(correlation_ids[0])):
+        return _openai_error(
+            error_type="invalid_request_error",
+            message="X-Somm-Correlation-ID must be one identifier of 1–128 ASCII characters",
+            status=400,
+        )
+    correlation_id = correlation_ids[0] if correlation_ids else None
 
     project = request.headers.get("x-somm-project") or cfg.project
     try:
@@ -974,6 +987,7 @@ async def chat_completions_endpoint(request: Request) -> JSONResponse:
             response_text_for_hash += str(message.get("content") or "")
     call = Call(
         routing_json=json.dumps(routing) if routing else None,
+        correlation_id=correlation_id,
         cost_basis=basis, cost_kind=kind, cost_accuracy=accuracy,
         cost_source=source, pricing_version=version,
         id=call_id,
@@ -1005,7 +1019,8 @@ async def chat_completions_endpoint(request: Request) -> JSONResponse:
             provider_error or RuntimeError("upstream provider call failed"),
             call_id=call_id, provider=provider, model=model_only, routing=routing,
         )
-    return JSONResponse(response_body)
+    headers = {"X-Somm-Call-ID": call_id} if correlation_id is not None else None
+    return JSONResponse(response_body, headers=headers)
 
 
 async def routing_decision_endpoint(request: Request) -> Response:
