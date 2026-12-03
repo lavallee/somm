@@ -4,7 +4,9 @@ fleet-wide usage, the registry, and the pace-aware router gate."""
 from __future__ import annotations
 
 import json
+import sqlite3
 import uuid
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -13,6 +15,7 @@ from somm_core.models import Call, Outcome
 from somm_core.plans import (
     LimitStatus,
     PlanLimit,
+    credit_refusals,
     limit_statuses,
     load_plans,
     plan_for,
@@ -179,6 +182,55 @@ def test_usage_sums_across_dbs_and_units(tmp_path):
     assert usage_in_window([db1, db2], "minimax", lim_usd) == pytest.approx(2.0)
     assert usage_in_window([db1, db2], "minimax", lim_tok) == 75
     assert usage_in_window([db1, db2], "gemini", lim_req) == 0
+
+
+def test_refusal_cache_expires_at_cutoff_and_handles_corruption(tmp_path, monkeypatch):
+    db = tmp_path / "calls.sqlite"
+    cache = tmp_path / "refusals.json"
+    now = datetime(2026, 12, 3, 12, tzinfo=UTC)
+    oldest, newest = now - timedelta(days=30), now - timedelta(hours=1)
+    connect = sqlite3.connect
+    with closing(connect(db)) as writer:
+        writer.execute("CREATE TABLE calls(provider TEXT, ts TEXT, error_kind TEXT)")
+        writer.executemany("INSERT INTO calls VALUES (?, ?, 'SommInsufficientCredit')",
+                           [("gemini", t.isoformat()) for t in (oldest, newest)])
+        writer.commit()
+
+    query_count = 0
+
+    def counted(*args, **kwargs):
+        nonlocal query_count
+        query_count += 1
+        return connect(*args, **kwargs)
+
+    monkeypatch.setattr(sqlite3, "connect", counted)
+    expected = [{"provider": "gemini", "count": 2, "last_at": newest.isoformat()}]
+    assert credit_refusals([db], now=now, cache_path=cache) == expected
+    assert credit_refusals([db], now=now, cache_path=cache) == expected
+    assert query_count == 1
+    later = now + timedelta(seconds=1)
+    assert credit_refusals([db], now=later, cache_path=cache) == [dict(expected[0], count=1)]
+    assert query_count == 2
+    cache.write_text("broken JSON")
+    assert credit_refusals([db], now=later, cache_path=cache) == [dict(expected[0], count=1)]
+    assert json.loads(cache.read_text())["version"] == 1
+
+
+def test_refusal_cache_invalidates_when_a_wal_writer_commits(tmp_path):
+    db = tmp_path / "calls.sqlite"
+    cache = tmp_path / "refusals.json"
+    now = datetime(2026, 12, 3, 12, tzinfo=UTC)
+    with closing(sqlite3.connect(db)) as writer:
+        assert writer.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+        writer.execute("CREATE TABLE calls(provider TEXT, ts TEXT, error_kind TEXT)")
+        writer.commit()
+        assert credit_refusals([db], now=now, cache_path=cache) == []
+        assert json.loads(cache.read_text())["ledgers"][str(db)]["rows"] == []
+        writer.execute("INSERT INTO calls VALUES ('gemini', ?, 'SommInsufficientCredit')", (now.isoformat(),))
+        writer.commit()
+        assert credit_refusals([db], now=now, cache_path=cache) == [
+            {"provider": "gemini", "count": 1, "last_at": now.isoformat()},
+        ]
 
 
 def test_registry_roundtrip_and_pruning(tmp_path, monkeypatch):
