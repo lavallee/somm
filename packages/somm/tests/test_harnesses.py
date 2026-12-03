@@ -891,6 +891,13 @@ def test_codex_workspace_write_network_is_always_explicit(tmp_path, network, exp
     assert argv.index("sandbox_workspace_write.network_access=" + expected) < argv.index("--")
 
 
+@pytest.mark.parametrize("invalid", ["false", "true", 0, 1])
+def test_codex_rejects_nonboolean_network_access(tmp_path, invalid):
+    with pytest.raises(HarnessCapabilityError, match="network_access must be a boolean"):
+        harnesses.get("codex").build_argv(_request(
+            tmp_path, allow_unsafe=False, network_access=invalid))
+
+
 def test_codex_read_only_sends_no_network_override(tmp_path):
     argv = harnesses.get("codex").build_argv(_request(
         tmp_path, allow_unsafe=False, sandbox_mode="read-only"))
