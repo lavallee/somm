@@ -388,9 +388,9 @@ def _usage_query(
 
 
 def _sum_usage(
-    db_paths: list[Path], queries: list[tuple[str, tuple[str, ...]]],
+    db_paths: list[Path], queries: list[tuple[str, tuple[str, ...]]], *, columns: int = 1,
 ) -> list[float]:
-    totals = [0.0] * len(queries)
+    totals = [0.0] * (len(queries) * columns)
     if not queries:
         return totals
     for db in db_paths:
@@ -401,7 +401,8 @@ def _sum_usage(
                 for index, (sql, parameters) in enumerate(queries):
                     try:
                         row = conn.execute(sql + eligible, parameters).fetchone()
-                        totals[index] += float(row[0] or 0)
+                        for offset, amount in enumerate(row):
+                            totals[index * columns + offset] += float(amount or 0)
                     except (sqlite3.Error, TypeError, ValueError):
                         continue
             finally:
@@ -454,17 +455,24 @@ def payg_burn_rates(
     where that lands by month-end. Providers with zero spend in 30 days
     are omitted."""
     now = now or datetime.now(UTC)
+    providers = [provider for provider, plan in plans.items() if plan.mode == "payg"]
+    day, week, month = ((now - timedelta(days=days)).isoformat() for days in (1, 7, 30))
+    queries = []
+    for provider in providers:
+        aliases = _provider_aliases(provider)
+        marks = ",".join("?" for _ in aliases)
+        queries.append((
+            "SELECT SUM(CASE WHEN ts >= ? THEN cost_usd END), "
+            "SUM(CASE WHEN ts >= ? THEN cost_usd END), SUM(cost_usd) "
+            f"FROM calls WHERE provider IN ({marks}) AND ts >= ? AND ts <= ?",
+            (day, week, *aliases, month, now.isoformat()),
+        ))
+    totals = _sum_usage(db_paths, queries, columns=3)
     out: list[BurnRate] = []
-    for provider, plan in plans.items():
-        if plan.mode != "payg":
-            continue
-        spends = []
-        for days in (1, 7, 30):
-            lim = PlanLimit(window=f"{days}d", quota=1, unit="usd_equiv")
-            spends.append(usage_in_window(db_paths, provider, lim, now))
-        if spends[2] <= 0:
-            continue
-        out.append(BurnRate(provider, *spends))
+    for index, provider in enumerate(providers):
+        spends = totals[index * 3:index * 3 + 3]
+        if spends[2] > 0:
+            out.append(BurnRate(provider, *spends))
     out.sort(key=lambda b: -b.spend_30d)
     return out
 
