@@ -1,6 +1,6 @@
 [project]
 name = "somm-skill"
-version = "0.30.1"
+version = "0.31.0.dev1"
 description = "somm onboarding skill templates for coding agents (Claude, Codex, Cursor, Windsurf)"
 requires-python = ">=3.12"
 license = { text = "MIT" }
