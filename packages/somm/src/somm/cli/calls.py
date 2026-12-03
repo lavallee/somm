@@ -174,25 +174,24 @@ def _prefix_cache_advice(
 ) -> list[dict]:
     out: list[dict] = []
     for row in stats:
-        tokens_in = int(row.get("tokens_in") or 0)
-        if tokens_in < min_tokens_in:
+        reported_tokens = row["cache_reported_tokens_in"]
+        cache_read_ratio = row["cache_read_ratio"]
+        if (reported_tokens < min_tokens_in or cache_read_ratio is None
+                or cache_read_ratio > max_cache_read_ratio):
             continue
-        cache_read_ratio = row.get("cache_read_ratio")
-        effective_ratio = float(cache_read_ratio or 0.0)
-        if effective_ratio > max_cache_read_ratio:
-            continue
-        cache_tokens_in = int(row.get("cache_tokens_in") or 0)
-        n_calls = int(row.get("n_calls") or 0)
+        cache_tokens_in = row["cache_reported_read_tokens"]
         issue = "no_cache_reads" if cache_tokens_in == 0 else "low_cache_reuse"
         out.append(
             {
                 "workload": row["workload"],
                 "provider": row["provider"],
                 "model": row["model"],
-                "n_calls": n_calls,
-                "tokens_in": tokens_in,
+                "n_calls": row["n_calls"],
+                "tokens_in": row["tokens_in"],
                 "cache_tokens_in": cache_tokens_in,
-                "cache_read_ratio": effective_ratio,
+                "cache_read_ratio": cache_read_ratio,
+                "cache_reported_calls": row["cache_reported_calls"],
+                "cache_reported_tokens_in": reported_tokens,
                 "issue": issue,
                 "advice": (
                     "Stabilize repeated system/context prefixes and batch calls with "
@@ -212,15 +211,23 @@ def _cmd_cache_advice(args: argparse.Namespace) -> int:
         min_tokens_in=args.min_tokens_in,
         max_cache_read_ratio=args.max_cache_read_ratio,
     )
+    insufficient = sum(
+        row["tokens_in"] >= args.min_tokens_in and
+        (row["cache_reported_tokens_in"] < args.min_tokens_in or row["cache_read_ratio"] is None)
+        for row in stats
+    )
     payload = {
         "project": cfg.project,
         "window_days": args.since,
         "count": len(rows),
+        "routes_with_insufficient_cache_telemetry": insufficient,
         "rows": rows,
     }
     if args.json:
         print(json.dumps(payload, indent=2))
         return 0
+    if insufficient:
+        print(f"{insufficient} route groups had insufficient reported cache usage for advice.")
     if not rows:
         print("No prefix-cache opportunities found for the current thresholds.")
         return 0

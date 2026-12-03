@@ -211,6 +211,9 @@ def test_stats_by_workload_serving_profile_rolls_up(tmp_path):
     assert row["cache_tokens_in"] == 10
     assert row["cache_tokens_out"] == 7
     assert row["cache_read_ratio"] == pytest.approx(10 / 16)
+    assert row["cache_reported_calls"] == 4
+    assert row["cache_reported_tokens_in"] == 16
+    assert row["cache_reported_read_tokens"] == 10
     assert row["input_tokens_per_second"] == pytest.approx(15_000 / 700)
     assert row["p50_latency_ms"] == 200
     assert row["p95_latency_ms"] == 400
