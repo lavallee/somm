@@ -502,7 +502,7 @@ def recent_ok_calls(
     return total
 
 
-CREDIT_REFUSAL_KINDS = ("SommInsufficientCredit",)
+_CREDIT_REFUSAL_INDEX = "idx_calls_credit_refusal_ts_provider"
 
 
 def credit_refusals(
@@ -518,16 +518,20 @@ def credit_refusals(
     Returns ``[{provider, count, last_at}]`` for the trailing ``days``."""
     now = now or datetime.now(UTC)
     since = (now - timedelta(days=days)).isoformat()
-    marks = ",".join("?" for _ in CREDIT_REFUSAL_KINDS)
     totals: dict[str, dict] = {}
     for db in db_paths:
         try:
             conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=1.0)
             try:
+                # An unhinted GROUP BY can prefer the broad provider index.
+                # The partial index covers the narrow query on migrated ledgers.
+                indexed = any(row[1] == _CREDIT_REFUSAL_INDEX
+                              for row in conn.execute("PRAGMA index_list(calls)"))
+                hint = f" INDEXED BY {_CREDIT_REFUSAL_INDEX}" if indexed else ""
                 rows = conn.execute(
-                    f"SELECT provider, COUNT(*), MAX(ts) FROM calls WHERE ts >= ? "
-                    f"AND error_kind IN ({marks}) GROUP BY provider",
-                    (since, *CREDIT_REFUSAL_KINDS),
+                    f"SELECT provider, COUNT(*), MAX(ts) FROM calls{hint} WHERE ts >= ? "
+                    "AND error_kind = 'SommInsufficientCredit' GROUP BY provider",
+                    (since,),
                 ).fetchall()
             finally:
                 conn.close()
