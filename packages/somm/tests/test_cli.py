@@ -347,7 +347,7 @@ def test_cache_advice_json_flags_low_cache_reuse(tmp_path, capsys, monkeypatch):
     assert row["cache_reported_calls"] == 2
     stats = {row["workload"]: row for row in repo.stats_by_workload(cfg.project, since_days=7)}
     assert stats["unreported"]["cache_read_ratio"] is None
-    assert stats["mixed"]["cache_read_ratio"] == pytest.approx(0.4)
+    assert stats["mixed"]["cache_read_ratio"] == 0.4
     assert row["cache_read_ratio"] == 0.0
     assert row["issue"] == "no_cache_reads"
 
