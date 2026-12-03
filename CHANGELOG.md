@@ -7,6 +7,11 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.30.1] — 2026-12-03
+
+### Fixed
+- Codex rejects malformed network permissions before launching a sandbox. Callers must supply a boolean or omit the option.
+
 ## [0.30.0] — 2026-11-25
 
 ### Added
