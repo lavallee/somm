@@ -7,6 +7,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Added
+- Claude Code inspection retains reported subscription windows from its
+  matching native session, separately from billing and usage. The opt-in
+  `SOMM_CLAUDE_QUOTA_RECEIPT` plan source reads a verified account's Fab attempt
+  and conservatively timestamps the observation at attempt start.
+
 ## [0.30.0] — 2026-11-25
 
 ### Added

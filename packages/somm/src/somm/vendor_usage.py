@@ -122,6 +122,71 @@ def codex_readings(codex_home: str | os.PathLike | None = None) -> list[dict]:
     return []
 
 
+def claude_receipt_readings(env: dict | None = None) -> list[dict]:
+    """Project an explicitly selected Fab receipt from a verified Claude login.
+
+    The event stream has no event timestamp. Use the native attempt start as
+    a conservative lower bound, so slow or delayed finishes cannot make an
+    old observation appear fresh. The matching terminal receipt is required.
+    """
+    raw = (env if env is not None else os.environ).get("SOMM_CLAUDE_QUOTA_RECEIPT")
+    if not raw:
+        return []
+    path = Path(raw).expanduser()
+    if not path.name.endswith("-finished.json"):
+        return []
+    start_path = path.with_name(path.name.removesuffix("-finished.json") + "-started.json")
+    try:
+        with path.open(encoding="utf-8") as stream:
+            end = json.load(stream)
+        with start_path.open(encoding="utf-8") as stream:
+            start = json.load(stream)
+        lower = datetime.fromisoformat(start["occurred_at"])
+        upper = datetime.fromisoformat(end["occurred_at"])
+    except (OSError, ValueError, TypeError, KeyError):
+        return []
+    if (lower.tzinfo is None or upper.tzinfo is None or not lower <= upper <= datetime.now(UTC)
+            or start.get("kind") != "attempt_started" or end.get("kind") != "attempt_finished"
+            or start.get("schema") != "fab.execution-receipt/v1" or end.get("schema") != start["schema"]
+            or start.get("backend") != "claude-cli" or end.get("backend") != "claude-cli"
+            or not start.get("attempt_id") or end.get("attempt_id") != start["attempt_id"]
+            or not isinstance(end.get("vendor_windows"), list)):
+        return []
+    rows = []
+    for item in end["vendor_windows"]:
+        if not isinstance(item, dict) or item.get("window") not in ("5h", "7d"):
+            continue
+        used = item.get("used_pct")
+        status = item.get("status")
+        overage = item.get("using_overage")
+        used_pct = used if type(used) in (int, float) and 0 <= used <= 100 else None
+        try:
+            resets = datetime.fromisoformat(item.get("resets_at"))
+            if resets.tzinfo is None or resets <= lower:
+                resets = None
+        except (TypeError, ValueError):
+            resets = None
+        if status != "rejected" and (used_pct is None or resets is None):
+            continue
+        limit_reached = None
+        if status == "rejected":
+            limit_reached = "rejected"
+        elif overage is True:
+            limit_reached = "overage"
+        elif overage is not False or status not in ("allowed", "allowed_warning"):
+            limit_reached = "unverified"
+        rows.append({
+            "provider": "claude-cli", "plan": None, "window": item["window"],
+            "used_pct": used_pct,
+            "resets_at": resets.astimezone(UTC).isoformat() if resets else None,
+            "observed_at": lower.astimezone(UTC).isoformat(),
+            "observation_time_basis": "attempt_started_lower_bound",
+            "limit_reached": limit_reached,
+            "source": "claude code rate_limit_event via fab receipt",
+        })
+    return rows
+
+
 # --- prepaid balances ---------------------------------------------------------------
 # Pay-as-you-go accounts stop when the balance hits zero, which no metered
 # budget sees coming. Each reader is one read-only GET/POST with the account's own
@@ -247,7 +312,7 @@ def balances(env: dict | None = None) -> list[dict]:
 def vendor_readings(env: dict | None = None) -> list[dict]:
     """Every vendor-reported window this host can see. Never raises."""
     out: list[dict] = []
-    for reader in (lambda: minimax_readings(env), codex_readings):
+    for reader in (lambda: minimax_readings(env), codex_readings, lambda: claude_receipt_readings(env)):
         try:
             out += reader()
         except Exception:  # noqa: BLE001 - one vendor's change must not hide the others

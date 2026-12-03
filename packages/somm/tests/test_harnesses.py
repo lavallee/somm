@@ -32,6 +32,45 @@ def _stream(*events: dict) -> str:
     return "\n".join(json.dumps(event) for event in events) + "\n"
 
 
+def test_claude_projects_latest_vendor_windows_for_its_session(tmp_path):
+    def quota(session_id, windows, **extras):
+        return {"type": "rate_limit_event", "session_id": session_id, "rate_limit_info": {
+            "unifiedWindows": windows, **extras,
+        }}
+
+    week = {"utilization": 0.42, "resetsAt": 1796709600, "status": "allowed"}
+    stdout = _write(tmp_path, "stdout", _stream(
+        {"type": "system", "subtype": "init", "session_id": "ours", "claude_code_version": "fixture"},
+        quota("ours", {"seven_day": week}, isUsingOverage=False),
+        quota("other", {"five_hour": week}, isUsingOverage=False),
+        quota("ours", {"seven_day": {**week, "utilization": 0.9, "status": "allowed_warning"},
+                       "five_hour": {**week, "utilization": True}},
+              isUsingOverage=True, ignored="never serialize"),
+        {"type": "result", "subtype": "success", "session_id": "ours", "result": "done"},
+    ))
+    result = harnesses.inspect("claude-cli", stdout, _write(tmp_path, "stderr", ""), exit_code=0)
+    assert result.outcome is HarnessOutcome.COMPLETED
+    assert result.vendor_windows == [{
+        "window": "7d", "used_pct": 90.0, "resets_at": "2026-12-08T06:00:00+00:00",
+        "status": "allowed_warning", "using_overage": True, "source": "claude code rate_limit_event",
+    }]
+    assert result.as_dict()["vendor_windows"] == result.vendor_windows
+
+
+def test_claude_does_not_drop_rejection_without_numeric_utilization(tmp_path):
+    stdout = _write(tmp_path, "stdout", _stream(
+        {"type": "system", "subtype": "init", "session_id": "ours", "claude_code_version": "fixture"},
+        {"type": "rate_limit_event", "session_id": "ours", "rate_limit_info": {
+            "status": "rejected", "rateLimitType": "seven_day", "isUsingOverage": False,
+        }},
+        {"type": "result", "subtype": "success", "session_id": "ours", "result": "done"},
+    ))
+    result = harnesses.inspect("claude-cli", stdout, _write(tmp_path, "stderr", ""), exit_code=0)
+    [week] = result.vendor_windows
+    assert week["status"] == "rejected" and week["window"] == "7d"
+    assert week["used_pct"] is None and week["resets_at"] is None
+
+
 def test_registry_and_unknown_harness() -> None:
     assert harnesses.get("codex") is harnesses.get("codex-cli")
     assert harnesses.get("claude-cli").capabilities.max_turns is True

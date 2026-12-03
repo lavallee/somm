@@ -9,6 +9,8 @@ guessed.
 
 from __future__ import annotations
 
+import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 from somm_core.parse import anthropic_prompt_tokens
@@ -134,6 +136,31 @@ class ClaudeCLIHarness(BaseHarness):
             out["reasoning_tokens"] = details["thinking_tokens"]
         return out
 
+    def parse_vendor_windows(self, path: Path, session_id: str | None) -> list[dict]:
+        # These events do not reliably carry a timestamp. Retain their order
+        # and let the receipt producer supply the attempt time bounds.
+        if not session_id:
+            return []
+        latest: dict[str, dict] = {}
+        try:
+            with path.open(encoding="utf-8", errors="replace") as capture:
+                for line in capture:
+                    if '"rate_limit_event"' not in line:
+                        continue
+                    try:
+                        event = json.loads(line)
+                    except ValueError:
+                        continue
+                    if (not isinstance(event, dict) or event.get("type") != "rate_limit_event"
+                            or event.get("session_id") != session_id):
+                        continue
+                    info = event.get("rate_limit_info")
+                    if isinstance(info, dict):
+                        latest.update(_quota_windows(info))
+        except OSError:
+            return []
+        return list(latest.values())
+
     def parse_cost_usd(self, path: Path, terminal: dict | None) -> float | None:
         value = terminal.get("total_cost_usd") if isinstance(terminal, dict) else None
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
@@ -195,3 +222,41 @@ def _looks_like_seat_limit(message: str) -> bool:
     import re
 
     return bool(re.search(r"(?:spend|usage|rate|session|weekly) limit", message, re.IGNORECASE))
+
+
+def _quota_windows(info: dict) -> dict[str, dict]:
+    unified = info.get("unifiedWindows")
+    if not isinstance(unified, dict):
+        unified = {}
+    out = {}
+    statuses = ("allowed", "allowed_warning", "rejected")
+    overage = info.get("isUsingOverage")
+    for native, name in (("five_hour", "5h"), ("seven_day", "7d")):
+        value = unified.get(native)
+        if not isinstance(value, dict):
+            value = {}
+        # A denial of a named window is meaningful without usage numbers.
+        # Keep it from disappearing behind an earlier allowed observation.
+        denied = (value.get("status") == "rejected"
+                  or (info.get("status") == "rejected" and info.get("rateLimitType") == native))
+        fraction = value.get("utilization")
+        reset = value.get("resetsAt", info.get("resetsAt") if denied else None)
+        used_pct = round(100 * fraction, 6) if type(fraction) in (int, float) and 0 <= fraction <= 1 else None
+        resets_at = None
+        if type(reset) is int and reset > 0:
+            try:
+                resets_at = datetime.fromtimestamp(reset, UTC).isoformat()
+            except (OSError, OverflowError, ValueError):
+                pass
+        if not denied and (used_pct is None or resets_at is None):
+            continue
+        status = "rejected" if denied else value.get("status")
+        out[name] = {
+            "window": name,
+            "used_pct": used_pct,
+            "resets_at": resets_at,
+            "status": status if status in statuses else None,
+            "using_overage": overage if isinstance(overage, bool) else None,
+            "source": "claude code rate_limit_event",
+        }
+    return out
