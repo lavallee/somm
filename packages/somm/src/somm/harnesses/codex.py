@@ -58,6 +58,8 @@ class CodexHarness(BaseHarness):
             raise HarnessCapabilityError("codex requires read-only or workspace-write sandbox")
         if request.ephemeral and request.session_id:
             raise HarnessCapabilityError("ephemeral codex requests cannot resume a session")
+        if request.network_access is not None and type(request.network_access) is not bool:
+            raise HarnessCapabilityError("codex network_access must be a boolean or None")
         if request.network_access and sandbox != "workspace-write":
             raise HarnessCapabilityError("codex network access requires the workspace-write sandbox")
         argv = [request.resolved_executable(self.executable), "exec",
