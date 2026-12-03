@@ -67,6 +67,15 @@ ChatGPT costs are marked `included` with source `chatgpt-subscription` and zero 
 API charge; this does not estimate subscription economics. API dollar budget gates
 remain active for MiniMax and other API targets.
 
+HTTP clients can send `X-Somm-Correlation-ID` on Messages, Chat Completions,
+and Responses requests, including streams. Reuse the same opaque identifier
+for the calls that belong to one job or task, and join it through the call
+ledger's `correlation_id` field. The header accepts one identifier of up to 128
+ASCII characters, starting with a letter or digit and continuing with letters,
+digits, periods, underscores, colons, slashes or hyphens. The proxy rejects
+malformed or repeated values with HTTP 400 before dispatch. Use an internal
+job identifier and keep personal data and prompt text out of the header.
+
 ## Connect ChatGPT
 
 Install the optional dependencies: `pip install 'somm[chatgpt]'` (or `uv sync --extra

@@ -25,6 +25,7 @@ The model string selects the route:
 
 Headers: X-Somm-Workload names a pre-registered workload (absent: the
 catch-all ``proxy_default``); X-Somm-Project writes under another project.
+X-Somm-Correlation-ID associates call rows with the caller's unit of work.
 
 Streaming forwards the client's events as they arrive, rendered as the
 wire's own event sequence (text, tool calls, signed thinking on the Anthropic
@@ -40,6 +41,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import math
+import re
 import threading
 import time
 import types
@@ -960,6 +962,9 @@ def _refuse(wire: _Wire, status: int, payload: dict, headers: dict,
                       headers=headers, extra=extra)
 
 
+_CORRELATION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
+
+
 async def _serve(request: Request, wire: _Wire) -> Response:
     cfg = request.app.state.config
     repo = request.app.state.repo
@@ -985,6 +990,12 @@ async def _serve(request: Request, wire: _Wire) -> Response:
         return invalid(str(exc))
     except (AttributeError, KeyError, TypeError) as exc:
         return invalid(f"malformed request: {exc}")
+
+    correlation_ids = request.headers.getlist("x-somm-correlation-id")
+    if correlation_ids:
+        if len(correlation_ids) != 1 or not _CORRELATION_ID.fullmatch(correlation_ids[0]):
+            return invalid("X-Somm-Correlation-ID must be one identifier of 1–128 ASCII characters")
+        call["correlation_id"] = correlation_ids[0]
 
     project = request.headers.get("x-somm-project") or cfg.project
     try:
