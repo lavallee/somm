@@ -722,6 +722,7 @@ def rollup(
     outcome: str | None = None,
     role: str | None = "production",
     budget_eligible_only: bool = False,
+    exclude_call_ids: tuple[str, ...] | list[str] = (),
 ) -> list[dict]:
     """Totals grouped by any of ``day`` (UTC date), ``project``, ``workload``,
     ``provider``, ``model``, ``outcome``, ``data_tier``, ``cost_basis``, ``cost_kind``,
@@ -736,6 +737,7 @@ def rollup(
     never reads as free. ``by=()`` gives one total row.
     ``budget_eligible_only=True`` excludes foreign imports when the ledger
     records budget eligibility, matching the plan-governor scope.
+    ``exclude_call_ids`` omits explicitly identified rows from this read only.
     """
     with _ledger(conn_or_path) as conn:
         cols = _columns(conn, "calls")
@@ -746,6 +748,10 @@ def rollup(
         )
         if budget_eligible_only and "budget_eligible" in cols:
             clauses.append("c.budget_eligible != 0")
+        if exclude_call_ids:
+            placeholders = ", ".join("?" for _ in exclude_call_ids)
+            clauses.append(f"c.id NOT IN ({placeholders})")
+            params.extend(exclude_call_ids)
         join = (
             " LEFT JOIN workloads w ON w.id = c.workload_id"
             if workload or "workload" in by

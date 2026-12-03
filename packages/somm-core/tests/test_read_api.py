@@ -144,6 +144,19 @@ def test_rollup_respects_unknown_cost(repo):
         rollup(repo.db_path, by=["colour"])
 
 
+def test_rollup_omits_an_exact_call_only_from_the_filtered_read(tmp_path):
+    repo = Repository(tmp_path / "replay.sqlite")
+    original = _call(cost_usd=2, cost_source="harness")
+    replay = _call(cost_usd=2, cost_source="harness")
+    repo.write_call(original)
+    repo.write_call(replay)
+    (filtered,) = rollup(repo.db_path, by=(), exclude_call_ids=[replay.id, "absent"])
+    (ordinary,) = rollup(repo.db_path, by=())
+    assert (filtered["calls"], filtered["cost_usd"]) == (1, 2)
+    assert (ordinary["calls"], ordinary["cost_usd"]) == (2, 4)
+    assert {row["id"] for row in get_calls(repo.db_path, [original.id, replay.id])} == {original.id, replay.id}
+
+
 def test_rollup_preserves_recorded_cost_kind_and_basis(tmp_path):
     repo = Repository(tmp_path / "provenance.sqlite")
     repo.write_call(_call(cost_usd=8, cost_kind="notional", cost_basis="computed",
