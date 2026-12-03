@@ -313,6 +313,13 @@ def test_credit_refusals_from_telemetry(tmp_path):
     assert (r["provider"], r["count"]) == ("typesafe", 2)
     assert r["last_at"].startswith("2026-11-16")
 
+    from somm_core.schema import _list_migrations
+
+    index = next(path for version, path in _list_migrations() if version == 32)
+    with sqlite3.connect(db) as conn:
+        conn.executescript(index.read_text())
+    assert credit_refusals([db, tmp_path / "missing.sqlite"], now=now) == [r]
+
 
 def test_plans_windows_only_avoids_balance_and_spend_queries(tmp_path, monkeypatch, capsys):
     import pytest

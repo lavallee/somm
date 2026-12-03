@@ -4,4 +4,4 @@ Every somm package imports these constants. Release process bumps both together.
 """
 
 VERSION = "0.32.0"
-SCHEMA_VERSION = 31
+SCHEMA_VERSION = 32
