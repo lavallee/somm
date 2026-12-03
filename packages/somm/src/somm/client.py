@@ -3595,9 +3595,11 @@ class SommLLM:
         """Ask a decision model several named questions about ``text`` in one request.
 
         ``questions`` maps a name to ``{"ask": ..., "labels" | "scale": ...,
-        "min_p": ...}`` (the same arguments as ``decide``). Returns a dict of
-        name -> ``somm.decide.DecisionResult`` in the order given; one
-        ``calls`` row records the request. See docs/decisions.md.
+        "min_p": ...}`` (the same arguments as ``decide``). For structured instructions
+        and criteria, use ``{"wire": question, "min_p": ...}`` with a TypeSafe
+        noul, choice or score question. Returns a dict of name ->
+        ``somm.decide.DecisionResult`` in the order given; one ``calls`` row
+        records the request. See docs/decisions.md.
         """
         from somm.decide import decide_many
 

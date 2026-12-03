@@ -125,6 +125,13 @@ Each question takes the same arguments as `decide` (`ask`, then `labels` or
 All results of one request share its `call_id`, `latency_ms`, `tokens_in`
 and `cost_usd`: those belong to the request, so do not add them up.
 
+To keep an already qualified TypeSafe question's structured instructions and
+criteria intact, pass `{"wire": question}` instead of the shorthand fields
+`ask`, `labels`, or `scale`. This accepts TypeSafe `noul`, `choice`, and `score`
+question objects represented as JSON dictionaries, with an optional
+`min_p` alongside `wire`. Somm forwards the authored question and applies
+the same workload admission and one-request ledger accounting.
+
 Two request options exist only on `decide_many`, so `decide` keeps exactly
 its 0.25.0 signature (to use them for one question, pass one question):
 
