@@ -344,12 +344,61 @@ def test_decide_many_is_one_request_and_one_row(make_llm):
     assert len(search_calls(llm.repo.db_path, "decide_test", workload="triage")) == 1
 
 
+def test_decide_many_preserves_structured_type_safe_wire(make_llm, monkeypatch):
+    seen = []
+    state = {"a": {"headline": "New court filing"}, "b": {"headline": "Court issues a ruling"}}
+    questions = {
+        "same_event": {
+            "type": "choice",
+            "instructions": {"question": "Same event?", "rule": "A filing is distinct from a ruling."},
+            "criteria": {"SAME": "One specific development", "DIFFERENT": "Distinct developments"},
+        },
+        "roundup": {
+            "type": "noul",
+            "instructions": "Is either story a multi-event roundup?",
+            "criteria": {"true": {"examples": ["The day in brief"]}},
+        },
+    }
+    answers = {
+        "same_event": {"type": "choice", "choice": "DIFFERENT", "confidence": 0.98,
+                       "probabilities": {"SAME": 0.01, "DIFFERENT": 0.99}},
+        "roundup": {"type": "noul", "noul": 0.04},
+    }
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json={"model": "jev-1.14.0", "answers": answers,
+                                        "usage": {"input_tokens": 600, "output_tokens": 20}})
+
+    real = httpx.Client
+    monkeypatch.setattr(ts.httpx, "Client", lambda **kw: real(
+        transport=httpx.MockTransport(handler), **kw))
+    llm = make_llm(TypeSafeProvider(api_key="fixture"))
+    out = llm.decide_many(
+        state, questions={name: {"wire": value, "min_p": 0.98} for name, value in questions.items()},
+        model="jev-1.14.0", workload="triage", timeout=1.5,
+    )
+    assert seen == [{"model": "jev-1.14.0", "state": state, "questions": questions}]
+    assert out["same_event"].label == "DIFFERENT" and not out["same_event"].abstained
+    assert out["roundup"].abstained
+    assert out["same_event"].call_id == out["roundup"].call_id
+    row = _row(llm, out["same_event"].call_id)
+    assert (row.kind, row.provider, row.model, row.tokens_in) == ("decide", "typesafe", "jev-1.14.0", 600)
+    llm._writer.flush()
+    assert len(search_calls(llm.repo.db_path, "decide_test", workload="triage")) == 1
+
+
 def test_decide_many_refuses_bad_questions_before_any_call(make_llm):
     fake = FakeMany(ANSWERS)
     llm = make_llm(fake)
     for bad in ({}, {"a": "Is it?"}, {"a": {"ask": "q", "labels": ["x"]}},
                 {"a": {"ask": "q", "lables": ["x", "y"]}}, {"": {"ask": "q"}},
-                {"a": {"ask": "q", "min_p": 2}}):
+                {"a": {"ask": "q", "min_p": 2}},
+                {"a": {"ask": "q", "wire": {"type": "noul"}}},
+                {"a": {"wire": {"type": "choice", "criteria": {"A": "a"}}}},
+                {"a": {"wire": {"type": "box"}}},
+                {"a": {"wire": {"type": "noul", "criteria": {"yes": "yes"}}}},
+                {"a": {"wire": {"type": "noul", "instructions": object()}}}):
         with pytest.raises(ValueError):
             llm.decide_many("x", questions=bad)
     with pytest.raises(ValueError):
