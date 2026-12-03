@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import httpx
 import pytest
 from somm.client import SommLLM
 from somm.providers.base import ProviderHealth, SommChunk, SommResponse
@@ -386,48 +385,13 @@ def test_stream_exhausted_when_every_provider_is_cooling(tmp_path):
 # Live ollama streaming (skipped if ollama down)
 
 
-def _ollama_live() -> bool:
-    import os
+def test_stream_against_live_ollama(tmp_path, live_ollama_text):
+    from somm.providers.ollama import OllamaProvider
 
-    url = os.environ.get("SOMM_OLLAMA_URL", "http://localhost:11434")
-    try:
-        r = httpx.get(f"{url}/api/tags", timeout=1.0)
-        return r.status_code == 200
-    except Exception:
-        return False
-
-
-def _ollama_test_model() -> str | None:
-    """Same as test_smoke._ollama_test_model — pick whatever is installed
-    so the test runs on any dev machine with ollama available. Skips
-    embedding-only models (they 400 on /api/generate)."""
-    import os
-
-    env = os.environ.get("SOMM_OLLAMA_MODEL")
-    if env:
-        return env
-    url = os.environ.get("SOMM_OLLAMA_URL", "http://localhost:11434")
-    try:
-        r = httpx.get(f"{url}/api/tags", timeout=1.0)
-        r.raise_for_status()
-        models = r.json().get("models") or []
-        for m in models:
-            name = m.get("name") or m.get("model") or ""
-            if name and "embed" not in name.lower():
-                return name
-    except Exception:
-        return None
-    return None
-
-
-@pytest.mark.skipif(not _ollama_live(), reason="no local ollama")
-def test_ollama_live_stream(tmp_path):
-    model = _ollama_test_model()
-    if not model:
-        pytest.skip("ollama reachable but has no models installed")
+    url, model = live_ollama_text
     cfg = _tmp_config(tmp_path)
-    cfg.ollama_model = model
-    llm = SommLLM(config=cfg)
+    provider = OllamaProvider(base_url=url, default_model=model, keep_alive="")
+    llm = SommLLM(config=cfg, providers=[provider])
     try:
         pieces = list(
             llm.stream(
