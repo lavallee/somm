@@ -98,15 +98,18 @@ class OpenCodeHarness(BaseHarness):
             # 2.x removed --dir and runs in the process working directory.
             argv.extend(["--dir", request.resolved_cwd()])
         argv.extend(str(arg) for arg in request.extra)
-        if not v2:
+        if not request.prompt_via_stdin or not v2:
             argv.extend(["--", request.prompt])
         return argv
 
-    def stdin_data(self, request: HarnessRequest) -> str | None:
+    def prefer_prompt_transport(self, request: HarnessRequest) -> HarnessRequest:
         # OpenCode 2.2.5 duplicates the prompt when passed after `--`.
         if _uses_v2_cli(request.resolved_executable(self.executable)):
-            return request.prompt
-        return super().stdin_data(request)
+            return replace(request, prompt_via_stdin=True)
+        return request
+
+    def _prefer_stdin(self, request: HarnessRequest) -> HarnessRequest:
+        return self.prefer_prompt_transport(request)
 
     def inspect(
         self,
