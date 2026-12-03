@@ -417,6 +417,45 @@ def test_subscription_proxy_bypasses_api_dollar_cap_without_losing_provenance(tm
     assert call.cost_usd == 0 and call.cost_source == "chatgpt-subscription"
 
 
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("endpoint", ["messages", "chat/completions", "responses"])
+def test_proxy_call_correlation_is_written_for_all_wires(tmp_path, fake_provider, ledger, stream, endpoint):
+    cfg = _cfg(tmp_path)
+    app = create_app(cfg, providers=[fake_provider("openai")])
+    identifier = "frampton:brief/job-1.3"
+    body = {"model": "openai/test", "stream": stream}
+    if endpoint == "responses":
+        body["input"] = "fixture"
+    else:
+        body.update(messages=[{"role": "user", "content": "fixture"}], max_tokens=8)
+    with TestClient(app) as client:
+        response = client.post(
+            f"/v1/{endpoint}", json=body,
+            headers=_auth_headers(app, **{"x-somm-correlation-id": identifier}),
+        )
+        assert response.status_code == 200
+        assert ledger(app, "SELECT id, correlation_id FROM calls") == [
+            (response.headers["x-somm-call-id"], identifier)
+        ]
+
+
+@pytest.mark.parametrize("identifiers", [("",), ("with space",), ("a" * 129,), ("a", "b")])
+def test_proxy_rejects_malformed_correlation_without_dispatch(tmp_path, fake_provider, ledger, identifiers):
+    cfg = _cfg(tmp_path)
+    fake = fake_provider("openai")
+    app = create_app(cfg, providers=[fake])
+    headers = [*_auth_headers(app).items(), *(("x-somm-correlation-id", value) for value in identifiers)]
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/chat/completions", headers=headers,
+            json={"model": "openai/test", "messages": [{"role": "user", "content": "fixture"}]},
+        )
+        assert response.status_code == 400
+        assert "X-Somm-Correlation-ID" in response.json()["error"]["message"]
+        assert len(fake.requests) == 0
+        assert ledger(app, "SELECT COUNT(*) FROM calls") == [(0,)]
+
+
 def test_routing_preview_requires_auth_and_does_not_run_inference(tmp_path, monkeypatch, fake_provider):
     cfg = _cfg(tmp_path)
     repo = Repository(cfg.db_path)
