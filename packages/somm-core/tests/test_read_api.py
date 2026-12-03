@@ -144,6 +144,33 @@ def test_rollup_respects_unknown_cost(repo):
         rollup(repo.db_path, by=["colour"])
 
 
+def test_rollup_preserves_recorded_cost_kind_and_basis(tmp_path):
+    repo = Repository(tmp_path / "provenance.sqlite")
+    repo.write_call(_call(cost_usd=8, cost_kind="notional", cost_basis="computed",
+                          cost_accuracy="estimated", cost_source="catalog"))
+    repo.write_call(_call(cost_usd=1, cost_kind="marginal", cost_basis="computed",
+                          cost_accuracy="estimated", cost_source="catalog"))
+    repo.write_call(_call(cost_usd=0, cost_kind="unknown", cost_basis="unknown",
+                          cost_accuracy="unknown", cost_source="unknown:no-price"))
+    rows = rollup(repo.db_path, by=["cost_kind", "cost_basis", "cost_accuracy"])
+    by_kind = {row["cost_kind"]: row for row in rows}
+    assert by_kind["notional"]["cost_usd"] == 8
+    assert by_kind["marginal"]["cost_basis"] == "computed"
+    assert by_kind["marginal"]["cost_usd"] == 1
+    assert by_kind["unknown"]["unknown_cost_calls"] == 1
+
+    repo.write_call(_call(cost_usd=4, cost_kind="marginal", budget_eligible=False))
+    (ordinary,) = rollup(repo.db_path, by=())
+    (budget_only,) = rollup(repo.db_path, by=(), budget_eligible_only=True)
+    assert ordinary["cost_usd"] == 13
+    assert budget_only["cost_usd"] == 9
+
+    with sqlite3.connect(repo.db_path) as conn:
+        conn.execute("ALTER TABLE calls DROP COLUMN cost_basis")
+    rows = rollup(repo.db_path, by=["cost_kind", "cost_basis"])
+    assert all(row["cost_basis"] is None for row in rows)
+    assert sum(row["cost_usd"] for row in rows) == 13
+
 def test_search_calls_new_keys(repo):
     repo.write_call(
         _call(routing_json=json.dumps({"route_source": "pin", "route": {"depth": 0}}),
