@@ -1005,6 +1005,12 @@ and quota reader with the same secret of at least 32 bytes. The receipt
 stores a keyed coordinate only. The proof uses read-only auth status and
 applies to first-party Claude subscriptions without credential overrides.
 An unbound or mismatched receipt remains diagnostic.
+Set `SOMM_CLAUDE_QUOTA_INDEX` to the same private SQLite path for Fab and
+Somm to select receipts automatically. Fab records immutable receipt
+pointers after completion and Somm rechecks the active account before
+selecting a window. When attempt intervals overlap, it uses the stricter
+reading because the native event order is uncertain. An explicit receipt
+path takes precedence for a diagnostic replay.
 
 **Named key profiles.** Set `key_profile = "research"` in a repo's
 `[tool.somm]` (or `SOMM_KEY_PROFILE=research`) and every provider key
