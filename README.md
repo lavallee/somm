@@ -998,6 +998,14 @@ Ollama runner, so a later request from another client can update its expiry.
 Ollama's returned phase timings, when available, appear in each ledger row
 under `routing_json.ollama_timing_ns` with the native nanosecond values.
 
+**Claude account scope.** For an explicit `SOMM_CLAUDE_QUOTA_RECEIPT`, a
+Fab launch receipt can prove that its quota observation belongs to the
+current login. Set `SOMM_CLAUDE_ACCOUNT_SCOPE_KEY` in the trusted launcher
+and quota reader with the same secret of at least 32 bytes. The receipt
+stores a keyed coordinate only. The proof uses read-only auth status and
+applies to first-party Claude subscriptions without credential overrides.
+An unbound or mismatched receipt remains diagnostic.
+
 **Named key profiles.** Set `key_profile = "research"` in a repo's
 `[tool.somm]` (or `SOMM_KEY_PROFILE=research`) and every provider key
 resolves from `<NAME>_API_KEY_RESEARCH` before falling back to plain
