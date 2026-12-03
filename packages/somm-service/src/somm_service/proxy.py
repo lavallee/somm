@@ -1070,10 +1070,20 @@ async def routing_decision_endpoint(request: Request) -> Response:
             raise ValueError("messages must be a list")
         project = request.headers.get("x-somm-project") or cfg.project
         workload = _resolve_workload(repo, request, project, cfg)
-        decision = await run_in_threadpool(decide_workload, workload, body["messages"])
-        return JSONResponse(decision.as_dict())
+        def check_route():
+            decision = decide_workload(workload, body["messages"])
+            target = decision.target
+            assert target is not None
+            _client(request.app, project).check_adaptive_target(
+                workload, provider=target.provider, model=target.model,
+            )
+            return decision.as_dict()
+
+        return JSONResponse(await run_in_threadpool(check_route))
     except SommDeferred as exc:
         return JSONResponse(exc.decision)
+    except SommError as exc:
+        return _refuse(_CHAT, *_failure(exc))
     except PayloadTooLarge:
         return _openai_error(error_type="invalid_request_error", message="request too large", status=413)
     except ProxyWorkloadError as exc:

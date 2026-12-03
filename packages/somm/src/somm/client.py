@@ -25,10 +25,11 @@ from pathlib import Path
 from typing import Any
 
 from somm_core import EmbedResult, Outcome, SommResult, cost_for_call
+from somm_core.boundary import ResolvedBoundary
 from somm_core.config import Config
 from somm_core.config import load as load_config
 from somm_core.cost import cost_provenance as _cost_provenance
-from somm_core.models import Call, MarkHook, Prompt
+from somm_core.models import Call, MarkHook, Prompt, Workload
 from somm_core.models import ToolCall as CoreToolCall
 from somm_core.parse import (
     ThinkStreamStripper,
@@ -54,6 +55,7 @@ from somm._redaction import scrub_text
 from somm.errors import (
     SommEmptyResponse,
     SommError,
+    SommPrivacyViolation,
     SommProviderError,
     SommProviderNotConfigured,
     SommProvidersExhausted,
@@ -1407,14 +1409,10 @@ class SommLLM:
         except Exception:
             pass
 
-    def _enforce_budget(self, wl) -> None:
-        """Fail-closed daily-budget gate — thin wrapper over the shared helper.
-
-        See :func:`enforce_workload_budget` for the full contract. Lives as an
-        instance method so the call site reads naturally; both the library and
-        the somm-service /v1/messages proxy share one gate implementation
-        (one-ledger, one-policy).
-        """
+    def _enforce_budget(self, wl, *, provider: str | None = None) -> None:
+        """Check the daily API budget. A ChatGPT seat uses its native quota."""
+        if provider == "chatgpt":
+            return
         enforce_workload_budget(
             self.repo,
             wl,
@@ -1449,6 +1447,41 @@ class SommLLM:
         except Exception:  # noqa: BLE001 — recording must not break the call
             return None
 
+    def _boundary_refusal(
+        self, workload: str, boundary: ResolvedBoundary, *,
+        pinned: str | None, model: str | None, policy: dict | None,
+    ) -> SommPrivacyViolation | None:
+        """Check admission without writing refusal telemetry."""
+        from somm.boundary import admissible_providers, refuse
+
+        if pinned:
+            candidates = [self._pick_provider(pinned)]
+            context = f"pinned provider {pinned!r}"
+        else:
+            candidates = (
+                _policy_providers(self.providers, policy, explicit_model=model is not None)
+                if policy
+                else list(self.providers)
+            )
+            context = "the routing chain"
+        ok, refused = admissible_providers(candidates, model, boundary.tier)
+        if ok:
+            return None
+        return refuse(workload=workload, boundary=boundary, refused=refused, context=context)
+
+    def check_adaptive_target(self, workload: Workload, *, provider: str, model: str) -> None:
+        """Check an adaptive target's boundary, budget and local configuration."""
+        boundary = self._resolve_boundary(workload, None)
+        if not boundary.is_default:
+            exc = self._boundary_refusal(
+                workload.name, boundary, pinned=provider, model=model, policy=workload.policy,
+            )
+            if exc is not None:
+                raise exc
+        self._enforce_budget(workload, provider=provider)
+        if boundary.is_default:
+            self._pick_provider(provider)
+
     def _admit_or_refuse(
         self,
         wl,
@@ -1467,25 +1500,10 @@ class SommLLM:
         max_tokens: int | None = None,
         route_source: str = "default",
     ) -> None:
-        """Raise SommPrivacyViolation (after recording a refusal row) when no
-        route within ``boundary`` remains for this call. A pin is checked
-        as-is: it does not override a boundary."""
-        from somm.boundary import admissible_providers, refuse
-
-        if pinned:
-            candidates = [self._pick_provider(pinned)]
-            context = f"pinned provider {pinned!r}"
-        else:
-            candidates = (
-                _policy_providers(self.providers, policy, explicit_model=model is not None)
-                if policy
-                else list(self.providers)
-            )
-            context = "the routing chain"
-        ok, refused = admissible_providers(candidates, model, boundary.tier)
-        if ok:
+        """Raise and record a boundary refusal when no admissible route remains."""
+        exc = self._boundary_refusal(workload, boundary, pinned=pinned, model=model, policy=policy)
+        if exc is None:
             return
-        exc = refuse(workload=workload, boundary=boundary, refused=refused, context=context)
         self._record_refusal(
             wl,
             workload,
@@ -2061,8 +2079,8 @@ class SommLLM:
         # Runs AFTER pre_call so a short-circuit (e.g. a cache hit) — which
         # spends nothing — can still serve a capped workload; a real provider
         # call is still refused.
-        if short_circuit is None and provider != "chatgpt":
-            self._enforce_budget(wl)
+        if short_circuit is None:
+            self._enforce_budget(wl, provider=provider)
 
         return _Plan(
             wl=wl, workload=workload, req=req, prompt_text=prompt_text, messages=messages,
