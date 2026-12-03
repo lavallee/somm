@@ -296,8 +296,44 @@ def test_openrouter_forwards_tools_messages_and_reasoning(tmp_path, monkeypatch)
     assert captured["tools"][0]["function"]["name"] == "get_weather"
     assert captured["tool_choice"] == "required"
     assert captured["response_format"] == {"type": "json_object"}
-    assert captured["reasoning_effort"] == "low"
+    assert captured["reasoning"] == {"effort": "low"}
+    assert "reasoning_effort" not in captured
     assert captured["usage"] == {"include": True}
+
+
+@pytest.mark.parametrize("effort", [None, "none", "low"])
+def test_openrouter_stream_uses_explicit_reasoning_only(monkeypatch, effort):
+    captured = {}
+
+    def handler(request):
+        import json
+
+        captured.update(json.loads(request.read()))
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "text/event-stream"},
+            content=(
+                'data: {"choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'
+                'data: [DONE]\n\n'
+            ),
+        )
+
+    monkeypatch.setattr(httpx, "Client", _patch_client(handler))
+    provider = OpenRouterProvider(api_key="k", roster=["example:free"])
+    chunks = list(provider.stream(
+        SommRequest(prompt="test", model="example:free", max_tokens=4096, reasoning_effort=effort)
+    ))
+    assert chunks[-1].response is not None
+    assert chunks[-1].response.text == "ok"
+    assert captured["model"] == "example:free"
+    assert captured["max_tokens"] == 4096
+    assert "reasoning_effort" not in captured
+    if effort is None:
+        assert "reasoning" not in captured
+    elif effort == "none":
+        assert captured["reasoning"] == {"enabled": False}
+    else:
+        assert captured["reasoning"] == {"effort": effort}
 
 
 def test_openrouter_reported_cost_and_reasoning_tokens(tmp_path, monkeypatch):
