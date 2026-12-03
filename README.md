@@ -423,9 +423,14 @@ router moves on; an OpenAI-compatible endpoint that rejects a structured
 for chunk in llm.stream("Tell me a story", workload="narrate"):
     print(chunk, end="", flush=True)     # <think> blocks stripped
 
-vec = llm.embed("the quick brown fox", workload="search_index")
+vec = llm.embed("the quick brown fox", workload="search_index", timeout=20.0)
 print(vec.dim, vec.cost_usd)             # telemetry row lands like any call
 ```
+
+Embedding timeout applies to provider HTTP I/O in both `embed` and `aembed`.
+An Ollama context-length failure is recorded as
+`result.error_kind == "SommInputTooLong"`. Callers can shorten or split input
+under their own retrieval policy and record the resulting call separately.
 
 A stream is the same call as `generate`: workload policy, pins, `somm/auto`,
 capability and boundary admission, the budget gate, cooldowns and the route

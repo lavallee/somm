@@ -16,6 +16,7 @@ from somm_core.parse import strip_think_block
 
 from somm.errors import (
     SommBadRequest,
+    SommInputTooLong,
     SommTimeout,
     SommTransientError,
     classify_http_status,
@@ -109,6 +110,18 @@ class OllamaProvider:
                 f"ollama unreachable at {self.base_url}: {e}", cooldown_s=30.0, model=model
             ) from e
         if not (200 <= resp.status_code < 300):
+            if path == "/api/embeddings" and resp.status_code in (400, 500):
+                # The legacy endpoint maps this caller error to HTTP 500.
+                # Keep the provider-specific text check here, before generic
+                # HTTP classification, so callers can handle the typed result.
+                try:
+                    body = resp.json()
+                except ValueError:
+                    body = None
+                if isinstance(body, dict) and body.get("error") == "the input length exceeds the context length":
+                    error = SommInputTooLong(f"ollama input exceeds the context length on {model}")
+                    error.status_code = resp.status_code
+                    raise error
             hint = None
             if resp.status_code == 404:
                 hint = (
@@ -313,7 +326,9 @@ class OllamaProvider:
             payload["keep_alive"] = self.keep_alive
 
         t0 = time.monotonic()
-        data = self._post(self._client(), "/api/embeddings", payload, model)
+        data = self._post(
+            self._client(), "/api/embeddings", payload, model, timeout=request.timeout_s,
+        )
         latency_ms = int((time.monotonic() - t0) * 1000)
 
         embedding = data.get("embedding") or []
