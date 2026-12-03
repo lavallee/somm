@@ -373,6 +373,45 @@ def _eligible_clause(conn: sqlite3.Connection) -> str:
     return " AND budget_eligible != 0" if "budget_eligible" in columns else ""
 
 
+def _usage_query(
+    provider: str,
+    limit: PlanLimit,
+    bounds: tuple[datetime, datetime],
+) -> tuple[str, tuple[str, ...]]:
+    aliases = _provider_aliases(provider)
+    marks = ",".join("?" for _ in aliases)
+    start, end = bounds
+    sql = (
+        f"SELECT {_UNIT_SQL[limit.unit]} FROM calls "
+        f"WHERE provider IN ({marks}) AND ts >= ? AND ts <= ?"
+    )
+    return sql, (*aliases, start.isoformat(), end.isoformat())
+
+
+def _sum_usage(
+    db_paths: list[Path], queries: list[tuple[str, tuple[str, ...]]],
+) -> list[float]:
+    totals = [0.0] * len(queries)
+    if not queries:
+        return totals
+    for db in db_paths:
+        try:
+            conn = sqlite3.connect(db.absolute().as_uri() + "?mode=ro", uri=True, timeout=1.0)
+            try:
+                eligible = _eligible_clause(conn)
+                for index, (sql, parameters) in enumerate(queries):
+                    try:
+                        row = conn.execute(sql + eligible, parameters).fetchone()
+                        totals[index] += float(row[0] or 0)
+                    except (sqlite3.Error, TypeError, ValueError):
+                        continue
+            finally:
+                conn.close()
+        except (sqlite3.Error, OSError, ValueError):
+            continue
+    return totals
+
+
 def usage_in_window(
     db_paths: list[Path],
     provider: str,
@@ -381,29 +420,9 @@ def usage_in_window(
 ) -> float:
     """Sum a limit's unit for one provider across the given DBs.
 
-    Read-only; a missing or locked DB contributes 0 rather than failing —
-    pacing is advisory and must never take the call path down."""
-    now = now or datetime.now(UTC)
-    start, end = limit.bounds(now)
-    aliases = _provider_aliases(provider)
-    marks = ",".join("?" for _ in aliases)
-    total = 0.0
-    for db in db_paths:
-        try:
-            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=1.0)
-            try:
-                row = conn.execute(
-                    f"SELECT {_UNIT_SQL[limit.unit]} FROM calls "
-                    f"WHERE provider IN ({marks}) AND ts >= ? AND ts <= ?"
-                    f"{_eligible_clause(conn)}",
-                    (*aliases, start.isoformat(), end.isoformat()),
-                ).fetchone()
-                total += float(row[0] or 0)
-            finally:
-                conn.close()
-        except Exception:
-            continue
-    return total
+    Read-only; missing or inaccessible ledgers contribute zero."""
+    bounds = limit.bounds(now or datetime.now(UTC))
+    return _sum_usage(db_paths, [_usage_query(provider, limit, bounds)])[0]
 
 
 @dataclass(slots=True)
@@ -829,6 +848,7 @@ def limit_statuses(
     Free plans never have paceable limits."""
     now = now or datetime.now(UTC)
     out: list[LimitStatus] = []
+    queries = []
     for provider, plan in plans.items():
         if providers is not None and provider not in providers:
             continue
@@ -836,17 +856,19 @@ def limit_statuses(
             continue
         for limit in plan.limits:
             start, end = limit.bounds(now)
-            used = usage_in_window(db_paths, provider, limit, now)
+            queries.append(_usage_query(provider, limit, (start, end)))
             out.append(
                 LimitStatus(
                     provider=provider,
                     plan_name=plan.name,
                     limit=limit,
-                    used=used,
+                    used=0.0,
                     window_start=start,
                     window_end=end,
                     soft_target_pct=plan.soft_target_pct,
                     mode=plan.mode,
                 )
             )
+    for status, used in zip(out, _sum_usage(db_paths, queries), strict=True):
+        status.used = used
     return out
