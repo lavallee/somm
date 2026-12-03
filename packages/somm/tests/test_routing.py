@@ -425,6 +425,49 @@ def test_router_waits_until_cooldown_expires_then_succeeds(tmp_path, monkeypatch
     assert jitter_bounds == [(0.5, 2.0)]
 
 
+def test_chain_leaves_unused_paid_fallback_quota_unread(tmp_path, monkeypatch):
+    from somm_core.plans import Plan, PlanLimit
+
+    plans = {"minimax": Plan(provider="minimax", mode="metered", enforce=True,
+                             limits=[PlanLimit(window="5h", quota=1, unit="requests")])}
+    monkeypatch.setattr("somm.client.load_plans", lambda: plans)
+    monkeypatch.setattr("somm.client.fleet_db_paths",
+                        lambda **_kw: pytest.fail("unused paid fallback scanned the fleet"))
+    cfg = Config(db_dir=tmp_path / "private-chain")
+    local = ScriptedProvider("ollama", [_ok("local")])
+    paid = ScriptedProvider("minimax", [])
+    llm = SommLLM(config=cfg, providers=[local, paid])
+    try:
+        assert llm.generate("hello").provider == "ollama"
+        assert paid.calls == 0
+    finally:
+        llm.close()
+
+
+def test_chain_defers_spent_plan_and_skips_blocked_plan(tmp_path):
+    from types import SimpleNamespace
+
+    decisions = {"at-pace": "ok", "near-cap": "defer", "out-of-quota": "block"}
+    first = ScriptedProvider("near-cap", [_ok("overflow")])
+    blocked = ScriptedProvider("out-of-quota", [])
+    healthy = ScriptedProvider("at-pace", [SommTransientError("temporary outage")])
+    tracker = ProviderHealthTracker(_tmp_repo(tmp_path))
+    router = Router([first, blocked, healthy], tracker,
+                    plan_governor=SimpleNamespace(decision=decisions.__getitem__))
+    route = {}
+    assert router.dispatch(SommRequest(prompt="hi"), route=route).provider == "near-cap"
+    assert healthy.calls == first.calls == 1 and blocked.calls == 0
+    assert route["first"][0] == "at-pace"
+    assert any(name == "out-of-quota" and reason == "plan_blocked"
+               for name, _model, reason in route["skipped"])
+
+    exhausted = Router([blocked], tracker,
+                       plan_governor=SimpleNamespace(decision=decisions.__getitem__))
+    with pytest.raises(SommProvidersExhausted, match="all providers blocked"):
+        exhausted.dispatch(SommRequest(prompt="hi"))
+    assert blocked.calls == 0
+
+
 @pytest.mark.parametrize("first_paid_route", [None, "minimax"])
 def test_quota_reads_follow_eligible_routes(tmp_path, monkeypatch, capsys, first_paid_route):
     from somm_core.models import Call
