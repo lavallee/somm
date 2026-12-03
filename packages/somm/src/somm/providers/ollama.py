@@ -8,6 +8,7 @@ Native ``/api/chat`` (generate, streaming, tools, structured ``format``) and
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Iterator
 
@@ -42,6 +43,15 @@ from somm.providers.base import (
     ToolCall,
     ToolCallDelta,
 )
+
+
+def _observed_keep_alive(payload: dict) -> str | None:
+    value = payload.get("keep_alive")
+    if isinstance(value, str) and len(value) <= 32 and re.fullmatch(
+        r"[+-]?(?:\d+|(?:\d+(?:\.\d+)?(?:ns|us|µs|μs|ms|s|m|h))+)", value
+    ):
+        return value
+    return None
 
 
 class OllamaProvider:
@@ -215,6 +225,7 @@ class OllamaProvider:
             tool_calls=tool_calls,
             stop_reason=stop_reason,
             max_tokens_sent=payload["options"]["num_predict"],
+            ollama_keep_alive_requested=_observed_keep_alive(payload),
         )
 
     def stream(self, request: SommRequest) -> Iterator[SommChunk]:
@@ -310,6 +321,7 @@ class OllamaProvider:
                                 data.get("done_reason"), has_tool_calls=bool(parsed)
                             ),
                             max_tokens_sent=payload["options"]["num_predict"],
+                            ollama_keep_alive_requested=_observed_keep_alive(payload),
                         ))
                         return
         except httpx.TimeoutException as e:

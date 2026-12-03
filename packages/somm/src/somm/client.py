@@ -2309,8 +2309,11 @@ class SommLLM:
             sent_max_tokens or plan.max_tokens,
         )
         routing_metadata.update(routing_extra or {})
-        if sc is None and actual_provider == "ollama" and (timings := _ollama_timings(raw_out)):
-            routing_metadata["ollama_timing_ns"] = timings
+        if sc is None and actual_provider == "ollama":
+            if timings := _ollama_timings(raw_out):
+                routing_metadata["ollama_timing_ns"] = timings
+            if att.resp is not None and att.resp.ollama_keep_alive_requested is not None:
+                routing_metadata["ollama_keep_alive_requested"] = att.resp.ollama_keep_alive_requested
 
         cache_tokens_in, cache_tokens_out = extract_cache_tokens(raw_out)
         reasoning_tokens = extract_reasoning_tokens(raw_out)

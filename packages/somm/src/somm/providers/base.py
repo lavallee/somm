@@ -123,6 +123,9 @@ class SommResponse:
     # from the request's (several adapters multiply max_tokens to leave room
     # for reasoning). None means it sent ``request.max_tokens`` unchanged.
     max_tokens_sent: int | None = None
+    # Ollama chat setting copied from the outgoing request. A proxy or server
+    # can override it, so this describes the request only.
+    ollama_keep_alive_requested: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
