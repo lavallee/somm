@@ -108,6 +108,54 @@ def test_claude_receipt_scope_must_match_current_seat(tmp_path, monkeypatch):
     assert claude_account.local_claude_scope({**env, "ANTHROPIC_BASE_URL": "https://example.test"}) is None
 
 
+def test_claude_index_picks_scope_and_preserves_overlap_holds(tmp_path, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime.now(UTC)
+    index = tmp_path / "quota.sqlite"
+    first = "claude-seat-hmac-sha256/v1:" + "a" * 64
+    other = "claude-seat-hmac-sha256/v1:" + "b" * 64
+
+    def add(name, scope, start, end, used, status="allowed"):
+        folder = tmp_path / name
+        folder.mkdir()
+        common = {"schema": "fab.execution-receipt/v1", "attempt_id": f"{name}:attempt:0",
+                  "backend": "claude-cli"}
+        (folder / "attempt-0-started.json").write_text(json.dumps({
+            **common, "kind": "attempt_started", "occurred_at": (now-timedelta(minutes=start)).isoformat(),
+        }))
+        finish = folder / "attempt-0-finished.json"
+        finish.write_text(json.dumps({
+            **common, "kind": "attempt_finished", "occurred_at": (now-timedelta(minutes=end)).isoformat(),
+            "vendor_account_scope": scope,
+            "vendor_windows": [{"window": "7d", "used_pct": used, "status": status,
+                                "using_overage": False, "resets_at": (now+timedelta(days=1)).isoformat()}],
+        }))
+        V.index_claude_quota_receipt(finish, index)
+        return finish
+
+    add("first-hold", first, 20, 12, 99, "rejected")
+    concurrent = add("first-concurrent", first, 16, 10, 30)
+    V.index_claude_quota_receipt(concurrent, index)
+    add("second-allowed", other, 6, 5, 17)
+    add("unbound", None, 3, 2, 0)
+    current = first
+    monkeypatch.setattr(V, "local_claude_scope", lambda _env: current)
+    env = {"SOMM_CLAUDE_QUOTA_INDEX": str(index)}
+    [row] = V.claude_receipt_readings(env)
+    assert row["limit_reached"] == "rejected"
+    add("first-later", first, 9, 8, 32)
+    [row] = V.claude_receipt_readings(env)
+    assert row["used_pct"] == 32 and row["limit_reached"] is None
+    current = other
+    assert V.claude_receipt_readings(env)[0]["used_pct"] == 17
+    assert V.claude_receipt_readings({**env, "SOMM_CLAUDE_QUOTA_RECEIPT": str(concurrent)})[0][
+        "account_scope_verified"
+    ] is False
+    current = None
+    assert V.claude_receipt_readings(env) == []
+
+
 def test_codex_without_a_home_is_empty(tmp_path):
     assert V.codex_readings(tmp_path / "missing") == []
 

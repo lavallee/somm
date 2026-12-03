@@ -26,8 +26,10 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import time
-from datetime import UTC, datetime
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from somm.claude_account import local_claude_scope, valid_claude_scope
@@ -176,19 +178,22 @@ def _codex_windows(refresh: bool) -> list[dict]:
 
 
 def claude_receipt_readings(env: dict | None = None) -> list[dict]:
-    """Project an explicitly selected Fab receipt from a verified Claude login.
-
-    The event stream has no event timestamp. Use the native attempt start as
-    a conservative lower bound, so slow or delayed finishes cannot make an
-    old observation appear fresh. The matching terminal receipt is required.
-    """
+    """Read an explicit receipt, or select recent receipts for the active seat."""
     env = env if env is not None else os.environ
-    raw = env.get("SOMM_CLAUDE_QUOTA_RECEIPT")
-    if not raw:
-        return []
-    path = Path(raw).expanduser()
+    if (raw := env.get("SOMM_CLAUDE_QUOTA_RECEIPT")):
+        receipt = _read_claude_receipt(Path(raw).expanduser())
+        if receipt is None:
+            return []
+        scope = local_claude_scope(env) if valid_claude_scope(receipt[2].get("vendor_account_scope")) else None
+        return _claude_window_rows(receipt, scope)
+    if (index := env.get("SOMM_CLAUDE_QUOTA_INDEX")) and (scope := local_claude_scope(env)):
+        return _indexed_claude_windows(Path(index).expanduser(), scope)
+    return []
+
+
+def _read_claude_receipt(path: Path) -> tuple[datetime, datetime, dict] | None:
     if not path.name.endswith("-finished.json"):
-        return []
+        return None
     start_path = path.with_name(path.name.removesuffix("-finished.json") + "-started.json")
     try:
         with path.open(encoding="utf-8") as stream:
@@ -198,18 +203,21 @@ def claude_receipt_readings(env: dict | None = None) -> list[dict]:
         lower = datetime.fromisoformat(start["occurred_at"])
         upper = datetime.fromisoformat(end["occurred_at"])
     except (OSError, ValueError, TypeError, KeyError):
-        return []
+        return None
     if (lower.tzinfo is None or upper.tzinfo is None or not lower <= upper <= datetime.now(UTC)
             or start.get("kind") != "attempt_started" or end.get("kind") != "attempt_finished"
             or start.get("schema") != "fab.execution-receipt/v1" or end.get("schema") != start["schema"]
             or start.get("backend") != "claude-cli" or end.get("backend") != "claude-cli"
             or not start.get("attempt_id") or end.get("attempt_id") != start["attempt_id"]
             or not isinstance(end.get("vendor_windows"), list)):
-        return []
+        return None
+    return lower.astimezone(UTC), upper.astimezone(UTC), end
+
+
+def _claude_window_rows(receipt: tuple[datetime, datetime, dict], current_scope: str | None) -> list[dict]:
+    lower, upper, end = receipt
     sealed_scope = end.get("vendor_account_scope")
-    scope_verified = (
-        valid_claude_scope(sealed_scope) and local_claude_scope(env) == sealed_scope
-    )
+    scope_verified = valid_claude_scope(sealed_scope) and current_scope == sealed_scope
     rows = []
     for item in end["vendor_windows"]:
         if not isinstance(item, dict) or item.get("window") not in ("5h", "7d"):
@@ -238,6 +246,7 @@ def claude_receipt_readings(env: dict | None = None) -> list[dict]:
             "used_pct": used_pct,
             "resets_at": resets.astimezone(UTC).isoformat() if resets else None,
             "observed_at": lower.astimezone(UTC).isoformat(),
+            "observation_finished_at": upper.isoformat(),
             "observation_time_basis": "attempt_started_lower_bound",
             "limit_reached": limit_reached,
             "account_scope_verified": scope_verified,
@@ -245,6 +254,97 @@ def claude_receipt_readings(env: dict | None = None) -> list[dict]:
             "source": "claude code rate_limit_event via fab receipt",
         })
     return rows
+
+
+def index_claude_quota_receipt(path: Path, index: Path) -> None:
+    """Register pointers to an immutable Fab receipt, once per supplied window."""
+    receipt = _read_claude_receipt(path)
+    if receipt is None:
+        return
+    started, finished, payload = receipt
+    scope = payload.get("vendor_account_scope")
+    if not valid_claude_scope(scope):
+        return
+    rows = _claude_window_rows(receipt, scope)
+    if not rows:
+        return
+    index.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(index, timeout=1)) as db, db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS claude_receipts (
+                scope TEXT NOT NULL, window TEXT NOT NULL, path TEXT NOT NULL,
+                started TEXT NOT NULL, finished TEXT NOT NULL,
+                PRIMARY KEY (scope, window, path)
+            )
+        """)
+        db.execute("""
+            CREATE INDEX IF NOT EXISTS claude_receipts_recent
+            ON claude_receipts (scope, window, started DESC, finished DESC)
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS claude_receipts_finished ON claude_receipts (finished)")
+        db.executemany(
+            "INSERT OR IGNORE INTO claude_receipts VALUES (?, ?, ?, ?, ?)",
+            [(scope, row["window"], str(path.resolve()), started.isoformat(), finished.isoformat())
+             for row in rows],
+        )
+        db.execute("DELETE FROM claude_receipts WHERE finished < ?",
+                   ((datetime.now(UTC) - timedelta(days=8)).isoformat(),))
+
+
+def _indexed_claude_windows(index: Path, scope: str) -> list[dict]:
+    results = []
+    now = datetime.now(UTC)
+    try:
+        db = sqlite3.connect(index.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)
+    except sqlite3.Error:
+        return []
+    with closing(db):
+        db.execute("BEGIN")
+        if not db.execute(
+            "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'claude_receipts'"
+        ).fetchone():
+            return []
+        for window, hours in (("5h", 5), ("7d", 168)):
+            newest = None
+            for (filename,) in db.execute("""
+                SELECT path FROM claude_receipts WHERE scope = ? AND window = ?
+                  AND finished > ? ORDER BY started DESC, finished DESC LIMIT 32
+            """, (scope, window, (now - timedelta(hours=hours)).isoformat())):
+                newest = _indexed_claude_observation(filename, scope, window, now)
+                if newest is not None:
+                    break
+            if newest is None:
+                continue
+            # The precise time of each native event is unknown within the
+            # attempt. A concurrent permissive reading must not erase a hold.
+            latest_start = newest[0]
+            overlapping = [newest]
+            for (overlap_path,) in db.execute("""
+                SELECT path FROM claude_receipts WHERE scope = ? AND window = ?
+                  AND finished >= ? AND path != ?
+            """, (scope, window, latest_start.isoformat(), filename)):
+                observation = _indexed_claude_observation(overlap_path, scope, window, now)
+                if observation is not None and observation[1] >= latest_start:
+                    overlapping.append(observation)
+            chosen = max(overlapping, key=lambda item: (
+                bool(item[2]["limit_reached"]), item[2]["used_pct"] or 0, item[0],
+            ))[2]
+            results.append(chosen)
+    return results
+
+
+def _indexed_claude_observation(
+    path: str, scope: str, window: str, now: datetime,
+) -> tuple[datetime, datetime, dict] | None:
+    receipt = _read_claude_receipt(Path(path))
+    if receipt is None:
+        return None
+    for row in _claude_window_rows(receipt, scope):
+        reset = row["resets_at"]
+        if (row["window"] == window and row["account_scope_verified"]
+                and (reset is None or datetime.fromisoformat(reset) > now)):
+            return receipt[0], receipt[1], row
+    return None
 
 
 # --- prepaid balances ---------------------------------------------------------------
