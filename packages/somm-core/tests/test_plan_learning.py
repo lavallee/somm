@@ -12,6 +12,7 @@ from somm_core.plans import (
     limit_statuses,
     load_plans,
     observed_ceilings,
+    payg_burn_rates,
     usage_in_window,
 )
 from somm_core.repository import Repository
@@ -104,6 +105,42 @@ def test_quota_snapshot_reads_each_legacy_or_current_ledger_once(tmp_path):
         status = limit_statuses([current.db_path, legacy, tmp_path / "missing.sqlite"], plans, now=now)
     assert connect.call_count == 3
     assert [limit.used for limit in status] == [2, 110]
+
+
+
+def test_payg_burn_shares_queries_and_preserves_window_boundaries(tmp_path):
+    now = datetime(2026, 12, 3, tzinfo=UTC)
+    current = Repository(tmp_path / "current #1.sqlite")
+    for label, offset, amount, eligible in (
+        ("now", 0, 1, True), ("day", -1, 2, True), ("week", -7, 4, True),
+        ("month", -30, 8, True), ("before", -31, 16, True),
+        ("future", 1, 32, True), ("ineligible", 0, 64, False),
+    ):
+        call = _call(label, now + timedelta(days=offset), tokens=0, outcome=Outcome.OK)
+        call.cost_usd = amount
+        call.budget_eligible = eligible
+        current.write_call(call)
+    legacy = tmp_path / "legacy.sqlite"
+    with sqlite3.connect(legacy) as conn:
+        conn.execute("CREATE TABLE calls (provider TEXT, ts TEXT, cost_usd REAL)")
+        conn.executemany("INSERT INTO calls VALUES (?, ?, ?)", [
+            ("claude_cli", now.isoformat(), 1),
+            ("independent", now.isoformat(), 500),
+            ("free", now.isoformat(), 900),
+        ])
+    providers = {
+        "claude-cli": Plan("claude-cli"),
+        "independent": Plan("independent"),
+        "free": Plan("free", mode="free"),
+        "absent": Plan("absent"),
+    }
+    with patch("somm_core.plans.sqlite3.connect", wraps=sqlite3.connect) as connect:
+        burn = payg_burn_rates([current.db_path, legacy, tmp_path / "missing.sqlite"], providers, now)
+    assert connect.call_count == 3
+    assert [(b.provider, b.spend_1d, b.spend_7d, b.spend_30d) for b in burn] == [
+        ("independent", 500, 500, 500),
+        ("claude-cli", 4, 8, 16),
+    ]
 
 
 def test_learn_observed_limits_writes_parseable_plans_toml(tmp_path):
