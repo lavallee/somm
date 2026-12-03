@@ -52,3 +52,7 @@ it is a normal Python traceback and exit `1`.
 `compare` exits `0` when at least one model answered, even if others failed
 or were refused by the data boundary; the failures are in the output.
 `bench` exits `0` when at least one measured call succeeded.
+
+### Prefix cache telemetry
+
+The cache read ratio uses input tokens from calls that report a valid cache read count. An explicit zero counts as a reported miss. `somm cache-advice --json` includes the number of calls and input tokens that contributed to each ratio, and counts route groups whose cache telemetry did not reach the input threshold. A measured low ratio identifies a route to investigate. Cache eligibility, prefix reuse and billing still depend on the provider and model.
