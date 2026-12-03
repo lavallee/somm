@@ -49,9 +49,13 @@ metered (unlabelled), everything else → payg.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sqlite3
+import subprocess
+import sys
+import tempfile
 import tomllib
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -512,43 +516,157 @@ def recent_ok_calls(
 _CREDIT_REFUSAL_INDEX = "idx_calls_credit_refusal_ts_provider"
 
 
+def _credit_source_signature(db: Path) -> list | None:
+    signature = []
+    for path in (db, db.with_name(db.name + "-wal")):
+        try:
+            info = path.stat()
+        except FileNotFoundError:
+            signature.append(None)
+        except OSError:
+            return None
+        else:
+            signature.append([info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns])
+    if signature[0] is None:
+        return None
+    if signature[1] is not None:
+        # The WAL index records committed frames. WAL file times alone can
+        # change before SQLite publishes the transaction.
+        try:
+            with db.with_name(db.name + "-shm").open("rb") as stream:
+                header = stream.read(96)
+        except OSError:
+            return None
+        if (len(header) != 96 or header[:48] != header[48:]
+                or int.from_bytes(header[:4], sys.byteorder) != 3007000 or header[12] != 1):
+            return None
+        signature.append(header[:48].hex())
+    return signature
+
+
+def _credit_signature_probe() -> None:
+    print(json.dumps({path: _credit_source_signature(Path(path)) for path in json.load(sys.stdin)}))
+
+
+def _credit_signatures(paths: list[Path]) -> dict:
+    # Inspect SQLite's shared-memory files from a process with no open SQLite
+    # connections, so closing a descriptor cannot affect the caller's locks.
+    if not paths:
+        return {}
+    try:
+        result = subprocess.run(
+            [sys.executable, "-c", "from somm_core.plans import _credit_signature_probe; _credit_signature_probe()"],
+            input=json.dumps([str(path) for path in paths]), capture_output=True, text=True, check=True, timeout=2,
+        )
+        signatures = json.loads(result.stdout)
+        return signatures if isinstance(signatures, dict) else {}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+
+
+def _load_credit_cache(path: Path | None) -> dict:
+    if path is not None:
+        try:
+            data = json.loads(path.read_text())
+            if isinstance(data, dict) and data.get("version") == 1 and isinstance(data.get("ledgers"), dict):
+                return data["ledgers"]
+        except (OSError, ValueError):
+            pass
+    return {}
+
+
+def _read_credit_cache(entry: object, signature: list, since: str) -> list | None:
+    if not isinstance(entry, dict) or entry.get("signature") != signature:
+        return None
+    start, oldest, rows = entry.get("since"), entry.get("oldest"), entry.get("rows")
+    if not isinstance(start, str) or since < start or (oldest is not None
+            and (not isinstance(oldest, str) or since > oldest)):
+        return None
+    if not isinstance(rows, list) or not all(
+        isinstance(row, list) and len(row) == 3 and isinstance(row[0], str)
+        and type(row[1]) is int and row[1] > 0 and isinstance(row[2], str)
+        for row in rows
+    ):
+        return None
+    return rows if bool(rows) == (oldest is not None) else None
+
+
+def _write_credit_cache(path: Path, ledgers: dict) -> None:
+    try:
+        with tempfile.TemporaryDirectory(prefix=".refusal-cache-", dir=path.parent) as directory:
+            staged = Path(directory) / "cache.json"
+            staged.write_text(json.dumps({"version": 1, "ledgers": ledgers}))
+            staged.chmod(0o600)
+            staged.replace(path)
+    except OSError:
+        pass
+
+
 def credit_refusals(
     db_paths: list[Path],
     days: float = 30.0,
     now: datetime | None = None,
+    *,
+    cache_path: Path | None = None,
 ) -> list[dict]:
     """Calls a provider refused for lack of credit, per provider, from telemetry.
 
     For accounts whose vendor publishes no balance API (TypeSafe, for one), the
     only evidence that credit ran out is the refusal itself: HTTP 402 or a
     "credit balance is too low" body, recorded as ``SommInsufficientCredit``.
-    Returns ``[{provider, count, last_at}]`` for the trailing ``days``."""
+    Returns ``[{provider, count, last_at}]`` for the trailing ``days``.
+
+    The optional scanner cache reuses an unchanged database and WAL until
+    the cutoff would exclude the oldest row that contributed to its result.
+    """
     now = now or datetime.now(UTC)
     since = (now - timedelta(days=days)).isoformat()
     totals: dict[str, dict] = {}
+    cached = _load_credit_cache(cache_path)
+    observed: dict = {}
+    signatures = _credit_signatures(db_paths) if cache_path is not None else {}
+    uncached = []
     for db in db_paths:
-        try:
-            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=1.0)
+        key = str(db)
+        signature = signatures.get(key)
+        rows = _read_credit_cache(cached.get(key), signature, since) if signature is not None else None
+        if rows is not None:
+            observed[key] = cached[key]
+        else:
             try:
-                # An unhinted GROUP BY can prefer the broad provider index.
-                # The partial index covers the narrow query on migrated ledgers.
-                indexed = any(row[1] == _CREDIT_REFUSAL_INDEX
-                              for row in conn.execute("PRAGMA index_list(calls)"))
-                hint = f" INDEXED BY {_CREDIT_REFUSAL_INDEX}" if indexed else ""
-                rows = conn.execute(
-                    f"SELECT provider, COUNT(*), MAX(ts) FROM calls{hint} WHERE ts >= ? "
-                    "AND error_kind = 'SommInsufficientCredit' GROUP BY provider",
-                    (since,),
-                ).fetchall()
-            finally:
-                conn.close()
-        except Exception:
-            continue
+                conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=1.0)
+                try:
+                    # An unhinted GROUP BY can prefer the broad provider index.
+                    # The partial index covers the narrow query on migrated ledgers.
+                    indexed = any(row[1] == _CREDIT_REFUSAL_INDEX
+                                  for row in conn.execute("PRAGMA index_list(calls)"))
+                    hint = f" INDEXED BY {_CREDIT_REFUSAL_INDEX}" if indexed else ""
+                    details = conn.execute(
+                        f"SELECT provider, COUNT(*), MAX(ts), MIN(ts) FROM calls{hint} WHERE ts >= ? "
+                        "AND error_kind = 'SommInsufficientCredit' GROUP BY provider",
+                        (since,),
+                    ).fetchall()
+                finally:
+                    conn.close()
+            except sqlite3.Error:
+                continue
+            rows = [list(row[:3]) for row in details]
+            if signature is not None:
+                uncached.append(db)
+                observed[key] = {"signature": signature, "since": since,
+                                 "oldest": min((row[3] for row in details), default=None), "rows": rows}
         for provider, count, last in rows:
             t = totals.setdefault(provider, {"provider": provider, "count": 0, "last_at": None})
             t["count"] += int(count or 0)
             if last and (t["last_at"] is None or str(last) > t["last_at"]):
                 t["last_at"] = str(last)
+    if cache_path is not None:
+        after = _credit_signatures(uncached)
+        for db in uncached:
+            if after.get(str(db)) != signatures[str(db)]:
+                observed.pop(str(db), None)
+        if observed != cached:
+            _write_credit_cache(cache_path, observed)
     return sorted(totals.values(), key=lambda t: t["provider"])
 
 

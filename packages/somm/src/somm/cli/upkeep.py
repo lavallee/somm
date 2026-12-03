@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+from pathlib import Path
 
 from somm.cli import _common
 
@@ -189,7 +191,9 @@ def _cmd_plans(args: argparse.Namespace) -> int:
             }
             for b in payg_burn_rates(dbs, plans)
         ]
-        payload.update(payg_burn=burn, balances=balances(), credit_refusals=credit_refusals(dbs))
+        cache = os.environ.get("SOMM_CREDIT_REFUSAL_CACHE")
+        payload.update(payg_burn=burn, balances=balances(),
+                       credit_refusals=credit_refusals(dbs, cache_path=Path(cache) if cache else None))
         print(json.dumps(payload, indent=1))
         return 0
 
