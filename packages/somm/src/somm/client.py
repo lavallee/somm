@@ -971,6 +971,17 @@ def _stream_extra(start: _StreamStart | None) -> dict:
     return {"stream": {"usage": start.usage if start is not None else "provider"}}
 
 
+def _ollama_timings(raw: dict | None) -> dict[str, int]:
+    """Keep only the native nonnegative duration fields, in nanoseconds."""
+    if not raw:
+        return {}
+    return {
+        name: value
+        for name in ("total_duration", "load_duration", "prompt_eval_duration", "eval_duration")
+        if type(value := raw.get(name)) is int and value >= 0
+    }
+
+
 def _format_error_detail(exc: Exception, provider: str, model: str | None) -> str:
     """Build a bounded, operator-friendly description of an LLM call failure.
 
@@ -2271,6 +2282,8 @@ class SommLLM:
             sent_max_tokens or plan.max_tokens,
         )
         routing_metadata.update(routing_extra or {})
+        if sc is None and actual_provider == "ollama" and (timings := _ollama_timings(raw_out)):
+            routing_metadata["ollama_timing_ns"] = timings
 
         cache_tokens_in, cache_tokens_out = extract_cache_tokens(raw_out)
         reasoning_tokens = extract_reasoning_tokens(raw_out)
@@ -2681,7 +2694,9 @@ class SommLLM:
             reported=short_circuit is not None,
             source=short_circuited,
         )
+        timings = _ollama_timings(raw_out) if short_circuit is None else {}
         call = Call(
+            routing_json=json.dumps({"ollama_timing_ns": timings}) if timings else None,
             id=call_id,
             ts=ts,
             project=self.config.project,

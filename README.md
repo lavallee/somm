@@ -989,6 +989,15 @@ provider is opt-in via its own env var.
 | `SOMM_CLIMB_RECEIPTS` / `SOMM_GIPPER_RECEIPTS` | — / `~/.local/share/gipper/receipts` | receipts for `somm climb` / `somm gpu spend` |
 | `SOMM_CHATGPT_AUTH_FILE` | `~/.config/somm/chatgpt.json` | somm's own ChatGPT OAuth file ([adaptive routing](docs/adaptive-routing.md)) |
 
+**Ollama residency and timings.** Set exact model IDs in
+`[tool.somm.ollama_keep_alive_by_model]` when chat and embedding workloads
+need different residency windows. Models absent from the table use
+`SOMM_OLLAMA_KEEP_ALIVE`. An empty window delegates to the server and
+`"0"` requests unload after the call. Residency belongs to the shared
+Ollama runner, so a later request from another client can update its expiry.
+Ollama's returned phase timings, when available, appear in each ledger row
+under `routing_json.ollama_timing_ns` with the native nanosecond values.
+
 **Named key profiles.** Set `key_profile = "research"` in a repo's
 `[tool.somm]` (or `SOMM_KEY_PROFILE=research`) and every provider key
 resolves from `<NAME>_API_KEY_RESEARCH` before falling back to plain
