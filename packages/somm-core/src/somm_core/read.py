@@ -695,11 +695,15 @@ def _dimension(name: str, cols: set[str]) -> str:
         "model": "c.model",
         "outcome": "c.outcome",
         "data_tier": _col("data_tier", cols),
+        "cost_basis": _col("cost_basis", cols),
+        "cost_kind": _col("cost_kind", cols),
+        "cost_accuracy": _col("cost_accuracy", cols),
     }.get(name)
     if sql is None:
         raise ValueError(
             f"unknown rollup dimension {name!r}; use any of "
-            "day, project, workload, provider, model, outcome, data_tier"
+            "day, project, workload, provider, model, outcome, data_tier, "
+            "cost_basis, cost_kind, cost_accuracy"
         )
     return sql
 
@@ -717,9 +721,12 @@ def rollup(
     model: str | None = None,
     outcome: str | None = None,
     role: str | None = "production",
+    budget_eligible_only: bool = False,
 ) -> list[dict]:
     """Totals grouped by any of ``day`` (UTC date), ``project``, ``workload``,
-    ``provider``, ``model``, ``outcome``, ``data_tier``; sorted by the grouping.
+    ``provider``, ``model``, ``outcome``, ``data_tier``, ``cost_basis``, ``cost_kind``,
+    ``cost_accuracy``; sorted by the grouping. Cost dimensions report the stored
+    provenance. Old ledgers without a dimension report null for that dimension.
 
     Filters as in :func:`provider_health`. Each row has the grouping keys plus
     ``calls``, ``ok``, ``tokens_in``, ``tokens_out``, ``cache_tokens_in``,
@@ -727,6 +734,8 @@ def rollup(
     sums only calls whose price somm knew; a call with no known price is
     recorded as 0.0 and counted in ``unknown_cost_calls`` instead, so unknown
     never reads as free. ``by=()`` gives one total row.
+    ``budget_eligible_only=True`` excludes foreign imports when the ledger
+    records budget eligibility, matching the plan-governor scope.
     """
     with _ledger(conn_or_path) as conn:
         cols = _columns(conn, "calls")
@@ -735,6 +744,8 @@ def rollup(
             cols, project=project, workload=workload, provider=provider, model=model,
             outcome=outcome, since_days=since_days, since=since, until=until, role=role,
         )
+        if budget_eligible_only and "budget_eligible" in cols:
+            clauses.append("c.budget_eligible != 0")
         join = (
             " LEFT JOIN workloads w ON w.id = c.workload_id"
             if workload or "workload" in by
