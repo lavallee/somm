@@ -1,6 +1,7 @@
 ===== somm =====
 usage: somm [-h] [--version] [--project PROJECT]
-            {chatgpt,status,cache-advice,generate,bench,tail,compare,frontier,workload,boundary,prompt,eval,optimize,campaign,inbox,plugin,mcp,skill,doctor,loop,prune,ledgers,fleet,mirror,alias,serve,spend,climb,gpu,backfill-costs,plans,drain-spool} ...
+            {chatgpt,status,cache-advice,generate,bench,tail,compare,frontier,workload,boundary,prompt,eval,optimize,campaign,inbox,plugin,mcp,skill,doctor,loop,prune,ledgers,fleet,mirror,alias,serve,spend,climb,gpu,backfill-costs,plans,drain-spool}
+            ...
 
 somm — self-hosted LLM telemetry
 
@@ -406,8 +407,8 @@ options:
   --project PROJECT
 
 ===== somm prompt show =====
-usage: somm prompt show [-h] --workload WORKLOAD [--project PROJECT] [--version VERSION |
-                        --label LABEL] [--full]
+usage: somm prompt show [-h] --workload WORKLOAD [--project PROJECT]
+                        [--version VERSION | --label LABEL] [--full]
 
 options:
   -h, --help           show this help message and exit
@@ -418,8 +419,8 @@ options:
   --full
 
 ===== somm prompt register =====
-usage: somm prompt register [-h] --workload WORKLOAD [--project PROJECT] (--body-file BODY_FILE |
-                            --body BODY) [--bump {minor,major}]
+usage: somm prompt register [-h] --workload WORKLOAD [--project PROJECT]
+                            (--body-file BODY_FILE | --body BODY) [--bump {minor,major}]
 
 options:
   -h, --help            show this help message and exit
@@ -430,8 +431,8 @@ options:
   --bump {minor,major}
 
 ===== somm prompt fork =====
-usage: somm prompt fork [-h] --workload WORKLOAD [--project PROJECT] --from FROM_REF
-                        --body-file BODY_FILE
+usage: somm prompt fork [-h] --workload WORKLOAD [--project PROJECT] --from FROM_REF --body-file
+                        BODY_FILE
 
 options:
   -h, --help            show this help message and exit
@@ -479,8 +480,8 @@ options:
   --force
 
 ===== somm prompt score =====
-usage: somm prompt score [-h] --workload WORKLOAD [--project PROJECT] [--version VERSION |
-                         --label LABEL]
+usage: somm prompt score [-h] --workload WORKLOAD [--project PROJECT]
+                         [--version VERSION | --label LABEL]
 
 options:
   -h, --help           show this help message and exit
@@ -1037,8 +1038,8 @@ options:
   --dry-run          report without writing
 
 ===== somm plans =====
-usage: somm plans [-h] [--project PROJECT] [--project-only] [--json] [--windows-only] [--catalog]
-                  [--learn] [--dry-run] [--min-events MIN_EVENTS]
+usage: somm plans [-h] [--project PROJECT] [--project-only] [--json] [--windows-only]
+                  [--refresh-codex] [--catalog] [--learn] [--dry-run] [--min-events MIN_EVENTS]
 
 options:
   -h, --help            show this help message and exit
@@ -1047,6 +1048,7 @@ options:
   --json
   --windows-only        emit JSON with metered and vendor windows; skip balances and spending
                         reports
+  --refresh-codex       query the current Codex login's quota without starting a model turn
   --catalog             list known plans from the bundled catalog (with sources + verified dates)
   --learn               write observed quota ceilings from recent 429s into plans.toml
   --dry-run             show learned limits without writing
