@@ -56,6 +56,8 @@ YES, NO = "yes", "no"
 # The question name a one-question request goes out under.
 SINGLE = "q"
 _SPEC_KEYS = frozenset({"ask", "labels", "scale", "min_p"})
+_WIRE_SPEC_KEYS = frozenset({"wire", "min_p"})
+_WIRE_FIELDS = frozenset({"type", "instructions", "criteria"})
 
 
 @dataclass(slots=True)
@@ -123,6 +125,37 @@ def _question(ask: str, labels, scale) -> tuple[str, dict, list[str]]:
             raise ValueError("`scale` needs 2 to 10 distinct level descriptions, lowest first")
         return "score", {"type": "score", "instructions": ask, "criteria": levels}, levels
     return "yes_no", {"type": "noul", "instructions": ask}, [YES, NO]
+
+
+def _wire_question(question: Any) -> tuple[str, dict, list[str]]:
+    """Validate the shape Somm can read, while preserving TypeSafe's authored content."""
+    if not isinstance(question, dict) or not set(question) <= _WIRE_FIELDS:
+        raise ValueError("wire must be a TypeSafe question with type, instructions and criteria")
+    shape = question.get("type")
+    criteria = question.get("criteria")
+    if shape == "noul":
+        if criteria is not None and (not isinstance(criteria, dict)
+                                     or not set(criteria) <= {"true", "false"}):
+            raise ValueError("wire noul criteria must use true and false keys")
+        shape, names = "yes_no", [YES, NO]
+    elif shape == "choice":
+        if (not isinstance(criteria, dict) or len(criteria) < 2
+                or not all(isinstance(label, str) and label for label in criteria)):
+            raise ValueError("wire choice criteria need at least two non-empty labels")
+        names = list(criteria)
+    elif shape == "score":
+        if (not isinstance(criteria, list) or not 2 <= len(criteria) <= 10
+                or not all(isinstance(level, str) and level for level in criteria)
+                or len(set(criteria)) != len(criteria)):
+            raise ValueError("wire score criteria need 2 to 10 distinct non-empty levels")
+        names = list(criteria)
+    else:
+        raise ValueError("wire question type must be noul, choice or score")
+    try:
+        json.dumps(question, allow_nan=False)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("wire question must be JSON-serializable") from exc
+    return shape, question, names
 
 
 def _check_min_p(min_p) -> None:
@@ -364,14 +397,17 @@ def decide_many(
     for name, spec in questions.items():
         if not isinstance(name, str) or not name:
             raise ValueError("question names must be non-empty strings")
-        if not isinstance(spec, dict) or not set(spec) <= _SPEC_KEYS:
-            raise ValueError(
-                f"question {name!r} must be a dict with `ask` and optionally `labels` or "
-                f"`scale`, and `min_p`"
-            )
+        if not isinstance(spec, dict):
+            raise ValueError(f"question {name!r} must be a dict")
         q_min_p = spec.get("min_p", min_p)
         _check_min_p(q_min_p)
-        asked[name] = (*_question(spec.get("ask"), spec.get("labels"), spec.get("scale")), q_min_p)
+        if "wire" in spec and set(spec) <= _WIRE_SPEC_KEYS:
+            question = _wire_question(spec["wire"])
+        elif set(spec) <= _SPEC_KEYS:
+            question = _question(spec.get("ask"), spec.get("labels"), spec.get("scale"))
+        else:
+            raise ValueError(f"question {name!r} must use ask/labels/scale or wire, with optional min_p")
+        asked[name] = (*question, q_min_p)
     wire = {name: q for name, (_, q, _, _) in asked.items()}
     state = text if context is None else {"text": text, "context": context}
     prompt_hash = stable_hash(json.dumps({"state": state, "questions": wire}, sort_keys=True,
