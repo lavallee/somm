@@ -56,8 +56,10 @@ fallback model. Provider/authentication failures also do not authorize a downgra
 
 `POST /api/routing/decide` accepts `messages` plus the same workload/project headers
 and service authentication. It returns the decision (including deferral) without
-inference or prompt storage, for application preflight and user feedback. The actual
-inference request checks again, so preflight is not a reservation.
+inference, prompt storage, or a call ledger entry. A selected target is checked
+against the workload data boundary, daily budget and configured providers.
+A failed check returns the same typed error as the completion endpoint. The
+actual request repeats these checks and can observe a different quota or budget.
 
 Each served adaptive call records the selected tier, reason, target, quota observation,
 and actual served provider/model. `somm tail` / call search include `routing_json`.

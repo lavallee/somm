@@ -15,6 +15,7 @@ from somm.providers.base import ToolCall
 from somm.providers.chatgpt import ChatGPTProvider, chat_completion
 from somm_core.adaptive import WeeklyQuota
 from somm_core.config import Config
+from somm_core.models import PrivacyClass
 from somm_core.pricing import write_intel
 from somm_core.repository import Repository
 from somm_service.app import create_app
@@ -431,6 +432,51 @@ def test_routing_preview_requires_auth_and_does_not_run_inference(tmp_path, monk
             headers=_auth_headers(app, **{"x-somm-workload": "preview"}))
         assert response.status_code == 200 and response.json()["deferred"] is True
         assert fake.requests == []
+
+
+@pytest.mark.parametrize(
+    "used_pct,private,providers,cap,expected_status,expected",
+    [
+        (25, True, ("chatgpt",), None, 403, "SOMM_PRIVACY_VIOLATION"),
+        (95, False, ("minimax",), 0, 429, "SOMM_BUDGET_EXCEEDED"),
+        (25, False, ("minimax",), None, 400, "SOMM_PROVIDER_NOT_CONFIGURED"),
+        (25, False, ("chatgpt",), 0, 200, "chatgpt"),
+        (95, True, ("ollama",), 1, 200, "ollama"),
+    ],
+)
+def test_routing_preview_checks_admission_before_dispatch(
+    tmp_path, monkeypatch, fake_provider, ledger, used_pct, private, providers, cap,
+    expected_status, expected,
+):
+    cfg = _cfg(tmp_path, fail_closed=cap is not None)
+    repo = Repository(cfg.db_path)
+    options = {"privacy_class": PrivacyClass.PRIVATE} if private else {}
+    wl = repo.register_workload(name="preview", project=cfg.project, budget_cap_usd_daily=cap, **options)
+    policy = _ADAPTIVE
+    if providers == ("ollama",):
+        policy = {"adaptive": _ADAPTIVE["adaptive"] | {
+            "fallback": {"provider": "ollama", "model": "local-model"},
+        }}
+    repo.set_workload_policy(wl.id, policy)
+    _quota(monkeypatch, used_pct)
+    fake = [fake_provider(p, base_url=cfg.ollama_url if p == "ollama" else None) for p in providers]
+    app = create_app(cfg, providers=fake)
+    headers = _auth_headers(app, **{"x-somm-workload": "preview"})
+    body = {"messages": [{"role": "user", "content": "add apples to groceries"}]}
+    with TestClient(app) as client:
+        preview = client.post("/api/routing/decide", json=body, headers=headers)
+        assert preview.status_code == expected_status
+        assert not any(provider.requests for provider in fake)
+        assert ledger(app, "SELECT COUNT(*) FROM calls")[0][0] == 0
+        actual = client.post("/v1/chat/completions", json=body | {"model": "somm/auto"}, headers=headers)
+        assert actual.status_code == expected_status
+        if expected_status == 200:
+            assert preview.json()["target"]["provider"] == expected
+            assert sum(len(provider.requests) for provider in fake) == 1
+        else:
+            assert preview.json()["error"]["code"] == actual.json()["error"]["code"] == expected
+            assert preview.headers["x-should-retry"] == actual.headers["x-should-retry"]
+            assert not any(provider.requests for provider in fake)
 
 
 @pytest.mark.parametrize('kind,status,retryable', [
