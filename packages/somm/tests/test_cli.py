@@ -299,18 +299,27 @@ def test_generate_json_uses_somm_llm(tmp_path, capsys, monkeypatch):
 def test_cache_advice_json_flags_low_cache_reuse(tmp_path, capsys, monkeypatch):
     cfg = _tmp_config(tmp_path)
     repo = Repository(cfg.db_path)
-    wl = repo.register_workload(name="cache_heavy", project=cfg.project)
-    for idx in range(2):
+    workloads = {name: repo.register_workload(name=name, project=cfg.project)
+                 for name in ("cache_heavy", "unreported", "mixed")}
+    samples = (
+        ("cache_heavy", 1000, 0),
+        ("cache_heavy", 1000, 0),
+        ("cache_heavy", 1800, None),
+        ("unreported", 2000, None),
+        ("mixed", 1500, 600),
+        ("mixed", 7000, None),
+    )
+    for idx, (name, tokens, reads) in enumerate(samples):
         repo.write_call(
             Call(
                 id=str(uuid.uuid4()),
                 ts=datetime.now(UTC),
                 project=cfg.project,
-                workload_id=wl.id,
+                workload_id=workloads[name].id,
                 prompt_id=None,
                 provider="fake",
                 model="m",
-                tokens_in=1_000,
+                tokens_in=tokens,
                 tokens_out=10,
                 latency_ms=100,
                 cost_usd=0.0,
@@ -318,7 +327,7 @@ def test_cache_advice_json_flags_low_cache_reuse(tmp_path, capsys, monkeypatch):
                 error_kind=None,
                 prompt_hash=f"p-{idx}",
                 response_hash=f"r-{idx}",
-                cache_tokens_in=0,
+                cache_tokens_in=reads,
                 cache_tokens_out=0,
             )
         )
@@ -332,7 +341,13 @@ def test_cache_advice_json_flags_low_cache_reuse(tmp_path, capsys, monkeypatch):
     assert data["count"] == 1
     row = data["rows"][0]
     assert row["workload"] == "cache_heavy"
-    assert row["tokens_in"] == 2_000
+    assert data["routes_with_insufficient_cache_telemetry"] == 1
+    assert row["tokens_in"] == 3_800
+    assert row["cache_reported_tokens_in"] == 2_000
+    assert row["cache_reported_calls"] == 2
+    stats = {row["workload"]: row for row in repo.stats_by_workload(cfg.project, since_days=7)}
+    assert stats["unreported"]["cache_read_ratio"] is None
+    assert stats["mixed"]["cache_read_ratio"] == pytest.approx(0.4)
     assert row["cache_read_ratio"] == 0.0
     assert row["issue"] == "no_cache_reads"
 
