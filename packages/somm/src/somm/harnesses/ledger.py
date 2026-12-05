@@ -18,6 +18,7 @@ ledger row name the same attempt.
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -38,10 +39,13 @@ from .base import HarnessOutcome, HarnessRequest, HarnessResult
 DEFAULT_WORKLOAD = "harness_attempt"
 
 # Portable termination → ledger outcome. The harness vocabulary is richer
-# than the call vocabulary; error_kind keeps the harness word.
+# than the call vocabulary; error_kind keeps the harness word. A turn limit
+# is not success: the agent stopped because it ran out of turns, so the work
+# may be unfinished. It is a budget stop, like BUDGET_EXHAUSTED, and is
+# classed meta_exhausted rather than as a capability failure.
 _OUTCOME_MAP: dict[HarnessOutcome, Outcome] = {
     HarnessOutcome.COMPLETED: Outcome.OK,
-    HarnessOutcome.TURN_LIMIT: Outcome.OK,
+    HarnessOutcome.TURN_LIMIT: Outcome.EXHAUSTED,
     HarnessOutcome.CONTEXT_LIMIT: Outcome.UPSTREAM_ERROR,
     HarnessOutcome.REFUSED: Outcome.OFF_TASK,
     HarnessOutcome.RATE_LIMIT: Outcome.RATE_LIMIT,
@@ -171,6 +175,17 @@ def record_attempt(
         call_site=hooks.current_call_site(),
         client_version=VERSION,
         data_tier=harness_route(result.harness, model).tier.value,
+        # Which harness build ran the attempt. Selectors and termination
+        # rules change between CLI releases, so an attempt is only
+        # comparable with others from the same version. No column yet:
+        # routing_json carries it beside the portable termination word.
+        routing_json=json.dumps({
+            "harness": {
+                "name": result.harness,
+                "version": result.harness_version,
+                "outcome": result.outcome.value,
+            }
+        }),
     )
     repo.write_call(call)
     # Lazy and failure-proof: a no-op unless the OpenTelemetry exporter is on.
