@@ -7,6 +7,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.31.0] — 2026-12-05
+
 ### Added
 - `somm plans --refresh-codex` can read the active Codex login's current quota
   before a new model turn, using retained session evidence if the read fails.
@@ -14,6 +16,22 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   matching native session, separately from billing and usage. The opt-in
   `SOMM_CLAUDE_QUOTA_RECEIPT` plan source reads a verified account's Fab attempt
   and conservatively timestamps the observation at attempt start.
+- `SOMM_CLAUDE_ACCOUNT_SCOPE_KEY` binds a Fab Claude receipt to the active
+  first-party subscription with a keyed coordinate, and `SOMM_CLAUDE_QUOTA_INDEX`
+  selects recent receipts for that seat from a private SQLite index. Unbound or
+  mismatched receipts remain diagnostic.
+- `SOMM_CODEX_ACCOUNT_SCOPE_KEY` attests a live Codex quota read to a stable
+  personal Plus or Pro seat with an opaque HMAC and the observation interval.
+- `[tool.somm.ollama_keep_alive_by_model]` sets Ollama residency per model.
+  Ollama's native phase timings are kept in `routing_json.ollama_timing_ns`.
+- `somm_core.config.load(..., allow_unbound_registry=False)` lets external workspace
+  writers use only an existing workspace binding instead of the registry
+  fallback.
+
+### Changed
+- OpenRouter receives reasoning settings in its native `reasoning` object
+  (`{"effort": ...}`, or `{"enabled": false}` for `none`), and the provider
+  reports native reasoning support.
 
 ### Fixed
 - Ollama embedding calls accept a per-request HTTP timeout and record context
