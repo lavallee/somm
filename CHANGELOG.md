@@ -7,6 +7,17 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Added
+- `somm calls-export` and `somm_core.read.export_calls` print one JSON object
+  per call, oldest first, for joining a ledger to an external scorer.
+  `--correlation-id` matches the id and its `:`-namespaced descendants. Each row
+  adds `requested` (the route's first choice), `served`, and
+  `canonical_model_id`, `canonical_source` and `requested_canonical_model_id`,
+  resolved through `model_aliases` at read time so a later alias row covers
+  older calls.
+- `generate_structured` and `agenerate_structured` accept `correlation_id`,
+  which stamps every attempt, retries included.
+
 ## [0.31.0] — 2026-12-05
 
 ### Added

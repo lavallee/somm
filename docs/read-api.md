@@ -38,6 +38,16 @@ Each takes an open connection or a path. Examples are two lines.
   s = schema_status(db)          # {"understood": True, "schema_version": 27, "missing_columns": {"calls": [...]}, ...}
   if not s["understood"]: raise SystemExit(s["reason"])
   ```
+- `export_calls(db, project, correlation_id=…)` — rows for one external id and
+  its `:`-namespaced descendants, oldest first, shaped like `search_calls` plus
+  `requested`, `served`, `canonical_model_id`, `canonical_source` (`manual`,
+  `rule`, `models_dev`, `derived`, `identity` or `unresolved`) and
+  `requested_canonical_model_id`. `project=None` reads every project. The CLI
+  form is `somm calls-export --correlation-id ID`, which prints JSON lines.
+  ```python
+  llm.generate_structured(prompt, schema=s, correlation_id=f"kb:{case_id}")
+  rows = export_calls(db, "my-project", correlation_id=f"kb:{case_id}")
+  ```
 - `get_calls(db, ids)` — rows for exact call ids, shaped like `search_calls`.
   ```python
   rows = get_calls(db, ["3f2a…", "9c41…"])
