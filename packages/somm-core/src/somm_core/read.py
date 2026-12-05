@@ -276,7 +276,7 @@ def export_calls(
 
     ``correlation_id`` matches that id exactly and its ``:``-namespaced
     descendants (``case-7`` also returns ``case-7:retry``), the same rule
-    ``Repository.mark_correlation`` uses. Pass a caller's case id as
+    ``Repository.record_call_updates_for_correlation`` uses. Pass a caller's case id as
     ``correlation_id`` on ``generate``/``generate_structured`` and every
     attempt, retries included, comes back here. ``project=None`` reads every
     project in the ledger.
