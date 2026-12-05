@@ -1,12 +1,11 @@
 ===== somm =====
 usage: somm [-h] [--version] [--project PROJECT]
-            {chatgpt,status,cache-advice,generate,bench,tail,compare,frontier,workload,boundary,prompt,eval,optimize,campaign,inbox,plugin,mcp,skill,doctor,loop,prune,ledgers,fleet,mirror,alias,serve,spend,climb,gpu,backfill-costs,plans,drain-spool}
-            ...
+            {chatgpt,status,cache-advice,generate,bench,tail,compare,frontier,calls-export,workload,boundary,prompt,eval,optimize,campaign,inbox,plugin,mcp,skill,doctor,loop,prune,ledgers,fleet,mirror,alias,serve,spend,climb,gpu,backfill-costs,plans,drain-spool} ...
 
 somm — self-hosted LLM telemetry
 
 positional arguments:
-  {chatgpt,status,cache-advice,generate,bench,tail,compare,frontier,workload,boundary,prompt,eval,optimize,campaign,inbox,plugin,mcp,skill,doctor,loop,prune,ledgers,fleet,mirror,alias,serve,spend,climb,gpu,backfill-costs,plans,drain-spool}
+  {chatgpt,status,cache-advice,generate,bench,tail,compare,frontier,calls-export,workload,boundary,prompt,eval,optimize,campaign,inbox,plugin,mcp,skill,doctor,loop,prune,ledgers,fleet,mirror,alias,serve,spend,climb,gpu,backfill-costs,plans,drain-spool}
     chatgpt             Somm-owned ChatGPT subscription connection
     status              show call roll-up for the current project
     cache-advice        find low prefix-cache reuse opportunities
@@ -15,6 +14,7 @@ positional arguments:
     tail                stream new calls as they land
     compare             run a prompt through N models side-by-side
     frontier            adequacy frontier per (provider, model) for one workload
+    calls-export        per-call JSON lines with requested, served and canonical model ids
     workload            register and inspect project workloads
     boundary            data boundary: route tiers, ledger audit, per-workload boundary
     prompt              manage prompt versions, labels, and A/B variants
@@ -250,6 +250,27 @@ options:
   --since SINCE        window in days (default 30)
   --json               emit JSON instead of the table
 
+===== somm calls-export =====
+usage: somm calls-export [-h] [--project PROJECT] [--correlation-id CORRELATION_ID]
+                         [--since-days SINCE_DAYS] [--workload WORKLOAD] [--limit LIMIT]
+                         [--all-projects]
+
+Print one JSON object per call, oldest first. --correlation-id matches the id and its
+':'-namespaced descendants, so a case id passed as correlation_id to generate() or
+generate_structured() returns every attempt for that case. Canonical model ids come from
+model_aliases at read time (see `somm alias`).
+
+options:
+  -h, --help            show this help message and exit
+  --project PROJECT
+  --correlation-id CORRELATION_ID
+                        external id to match
+  --since-days SINCE_DAYS
+                        window in days (default: all time with --correlation-id, else 7)
+  --workload WORKLOAD   filter to a single workload
+  --limit LIMIT         maximum rows
+  --all-projects        read every project in the ledger
+
 ===== somm workload =====
 usage: somm workload [-h] [--project PROJECT] {add,create,list,show,set-constraints} ...
 
@@ -407,8 +428,8 @@ options:
   --project PROJECT
 
 ===== somm prompt show =====
-usage: somm prompt show [-h] --workload WORKLOAD [--project PROJECT]
-                        [--version VERSION | --label LABEL] [--full]
+usage: somm prompt show [-h] --workload WORKLOAD [--project PROJECT] [--version VERSION |
+                        --label LABEL] [--full]
 
 options:
   -h, --help           show this help message and exit
@@ -419,8 +440,8 @@ options:
   --full
 
 ===== somm prompt register =====
-usage: somm prompt register [-h] --workload WORKLOAD [--project PROJECT]
-                            (--body-file BODY_FILE | --body BODY) [--bump {minor,major}]
+usage: somm prompt register [-h] --workload WORKLOAD [--project PROJECT] (--body-file BODY_FILE |
+                            --body BODY) [--bump {minor,major}]
 
 options:
   -h, --help            show this help message and exit
@@ -431,8 +452,8 @@ options:
   --bump {minor,major}
 
 ===== somm prompt fork =====
-usage: somm prompt fork [-h] --workload WORKLOAD [--project PROJECT] --from FROM_REF --body-file
-                        BODY_FILE
+usage: somm prompt fork [-h] --workload WORKLOAD [--project PROJECT] --from FROM_REF
+                        --body-file BODY_FILE
 
 options:
   -h, --help            show this help message and exit
@@ -480,8 +501,8 @@ options:
   --force
 
 ===== somm prompt score =====
-usage: somm prompt score [-h] --workload WORKLOAD [--project PROJECT]
-                         [--version VERSION | --label LABEL]
+usage: somm prompt score [-h] --workload WORKLOAD [--project PROJECT] [--version VERSION |
+                         --label LABEL]
 
 options:
   -h, --help           show this help message and exit

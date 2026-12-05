@@ -232,6 +232,121 @@ def get_calls(conn_or_path, ids: list[str]) -> list[dict]:
     return out
 
 
+def _like_escape(value: str) -> str:
+    """Escape SQL LIKE wildcards in a literal (pair with ``ESCAPE '\\'``)."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _canonical(
+    provider: str | None, model: str | None, aliases: dict[tuple[str, str], tuple[str, str]]
+) -> tuple[str | None, str | None]:
+    """``(canonical_model_id, canonical_source)`` for one route.
+
+    An alias row wins (its ``source``: ``manual``, ``rule`` or ``models_dev``).
+    Without one, a spelling rule from ``somm_core.aliases`` is applied at read
+    time (``derived``). A route no rule changes is its own identity
+    (``identity``), except a moving nickname such as ``sonnet``, which names
+    different weights over time and so stays ``unresolved``.
+    """
+    from somm_core.aliases import _MOVING_NICKNAMES, canonical_provider, canonicalize
+
+    if not provider or not model:
+        return None, None
+    hit = aliases.get((provider, model))
+    if hit is not None:
+        return hit
+    derived = canonicalize(provider, model)
+    if derived is not None:
+        return derived, "derived"
+    if model.strip() in _MOVING_NICKNAMES:
+        return f"{canonical_provider(provider)}/{model}", "unresolved"
+    return f"{canonical_provider(provider)}/{model}", "identity"
+
+
+def export_calls(
+    conn_or_path,
+    project: str | None,
+    *,
+    correlation_id: str | None = None,
+    since_days: int | None = None,
+    workload: str | None = None,
+    limit: int | None = None,
+) -> list[dict]:
+    """Per-call rows for joining a ledger to an external scorer, oldest first.
+
+    ``correlation_id`` matches that id exactly and its ``:``-namespaced
+    descendants (``case-7`` also returns ``case-7:retry``), the same rule
+    ``Repository.mark_correlation`` uses. Pass a caller's case id as
+    ``correlation_id`` on ``generate``/``generate_structured`` and every
+    attempt, retries included, comes back here. ``project=None`` reads every
+    project in the ledger.
+
+    Each row has the ``search_calls`` keys plus:
+
+    - ``requested``: ``[provider, model]`` the router tried first (from the
+      route record), or ``None`` on rows written before route records existed;
+    - ``served``: ``[provider, model]`` recorded on the row, which is the
+      model name the provider reported when it reported one;
+    - ``canonical_model_id`` and ``canonical_source`` for the served route,
+      and ``requested_canonical_model_id`` for the requested one, resolved
+      through ``model_aliases`` at read time so a later alias row (a
+      provider rename, say) applies to old rows too.
+    """
+    with _ledger(conn_or_path) as conn:
+        cols = _columns(conn, "calls")
+        clauses: list[str] = []
+        params: list[object] = []
+        if project is not None:
+            clauses.append("c.project = ?")
+            params.append(project)
+        if correlation_id is not None:
+            if "correlation_id" not in cols:
+                return []
+            clauses.append("(c.correlation_id = ? OR c.correlation_id LIKE ? ESCAPE '\\')")
+            params.extend([correlation_id, _like_escape(correlation_id) + ":%"])
+        if since_days is not None:
+            clauses.append("c.ts >= datetime('now', ?)")
+            params.append(f"-{int(since_days)} days")
+        if workload:
+            clauses.append("(w.name = ? OR c.workload_id = ?)")
+            params.extend([workload, workload])
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = f"""
+            SELECT {_select_calls(cols)}
+            FROM calls c
+            LEFT JOIN workloads w ON w.id = c.workload_id
+            {where}
+            ORDER BY c.ts ASC, c.id ASC
+        """
+        if limit is not None:
+            sql += " LIMIT ?"
+            params.append(int(limit))
+        rows = conn.execute(sql, [UNREGISTERED, *params]).fetchall()
+        aliases: dict[tuple[str, str], tuple[str, str]] = {}
+        if _columns(conn, "model_aliases"):
+            for provider, model, canonical, source in conn.execute(
+                "SELECT provider, model, canonical_id, source FROM model_aliases"
+            ):
+                if canonical:
+                    aliases[(provider, model)] = (canonical, source or "manual")
+    out: list[dict] = []
+    for r in rows:
+        row = _call_row(r)
+        route = row["route"] if isinstance(row["route"], dict) else {}
+        first = route.get("first")
+        requested = list(first) if isinstance(first, list) and len(first) == 2 else None
+        row["requested"] = requested
+        row["served"] = [row["provider"], row["model"]]
+        row["canonical_model_id"], row["canonical_source"] = _canonical(
+            row["provider"], row["model"], aliases
+        )
+        row["requested_canonical_model_id"] = (
+            _canonical(requested[0], requested[1], aliases)[0] if requested else None
+        )
+        out.append(row)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Fleet health — what `somm doctor --global` reports about a shared ledger.
 

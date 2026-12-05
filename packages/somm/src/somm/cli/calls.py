@@ -1,4 +1,4 @@
-"""status, cache-advice, generate, bench, tail, compare, frontier."""
+"""status, cache-advice, generate, bench, tail, compare, frontier, calls-export."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 
 from somm_core.cost import cost_is_known
 from somm_core.models import Outcome
-from somm_core.read import search_calls
+from somm_core.read import export_calls, search_calls
 from somm_core.repository import Repository
 
 from somm.cli import _common
@@ -710,6 +710,30 @@ def _cmd_frontier(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_calls_export(args: argparse.Namespace) -> int:
+    """One JSON object per call, oldest first, for joining to an external scorer."""
+    cfg = _common.load_config(project=args.project)
+    db_path = Path(cfg.db_path)
+    if not db_path.exists():
+        print(f"no ledger at {db_path}", file=sys.stderr)
+        return 1
+    since_days = args.since_days
+    if since_days is None and args.correlation_id is None:
+        since_days = 7
+    rows = export_calls(
+        db_path,
+        None if args.all_projects else cfg.project,
+        correlation_id=args.correlation_id,
+        since_days=since_days,
+        workload=args.workload,
+        limit=args.limit,
+    )
+    for row in rows:
+        row.pop("routing_json", None)
+        print(json.dumps(row, default=str, sort_keys=True))
+    return 0
+
+
 def add_parsers(sub: argparse._SubParsersAction) -> None:
     ps = sub.add_parser("status", help="show call roll-up for the current project")
     _common.add_project(ps)
@@ -820,3 +844,29 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:
     pf.add_argument("--since", type=int, default=30, help="window in days (default 30)")
     pf.add_argument("--json", action="store_true", help="emit JSON instead of the table")
     pf.set_defaults(func=_cmd_frontier)
+
+    pe = sub.add_parser(
+        "calls-export",
+        help="per-call JSON lines with requested, served and canonical model ids",
+        description=(
+            "Print one JSON object per call, oldest first. --correlation-id matches "
+            "the id and its ':'-namespaced descendants, so a case id passed as "
+            "correlation_id to generate() or generate_structured() returns every "
+            "attempt for that case. Canonical model ids come from model_aliases at "
+            "read time (see `somm alias`)."
+        ),
+    )
+    _common.add_project(pe)
+    pe.add_argument("--correlation-id", default=None, help="external id to match")
+    pe.add_argument(
+        "--since-days",
+        type=int,
+        default=None,
+        help="window in days (default: all time with --correlation-id, else 7)",
+    )
+    pe.add_argument("--workload", default=None, help="filter to a single workload")
+    pe.add_argument("--limit", type=int, default=None, help="maximum rows")
+    pe.add_argument(
+        "--all-projects", action="store_true", help="read every project in the ledger"
+    )
+    pe.set_defaults(func=_cmd_calls_export)
