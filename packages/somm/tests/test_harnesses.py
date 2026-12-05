@@ -856,6 +856,36 @@ def test_record_attempt_lands_in_the_ledger(tmp_path: Path, monkeypatch) -> None
     assert row[9] == "sess-9" and row[10] == "job-42" and row[11] == "ok"
     assert row[12] == 100328 and row[13]
 
+
+def test_record_attempt_turn_limit_is_not_ok_and_keeps_harness_version(tmp_path: Path) -> None:
+    import json
+    import sqlite3
+
+    from somm_core.config import Config
+
+    cfg = Config()
+    cfg.project = "harness-test"
+    cfg.db_dir = tmp_path / ".somm"
+    cfg.spool_dir = cfg.db_dir / "spool"
+    result = harnesses.HarnessResult(
+        harness="opencode",
+        outcome=harnesses.HarnessOutcome.TURN_LIMIT,
+        model="minimax-coding-plan/MiniMax-M4",
+        harness_version="2.2.5",
+    )
+
+    call = harnesses.record_attempt(result, config=cfg)
+
+    with sqlite3.connect(cfg.db_path) as conn:
+        outcome, error_kind, routing = conn.execute(
+            "SELECT outcome, error_kind, routing_json FROM calls WHERE id = ?", (call.id,)
+        ).fetchone()
+    assert outcome == "exhausted"
+    assert error_kind == "turn_limit"
+    assert json.loads(routing)["harness"] == {
+        "name": "opencode", "version": "2.2.5", "outcome": "turn_limit",
+    }
+
 @pytest.mark.parametrize("session_id", [None, "thread-1"])
 def test_codex_cli_and_popen_share_canonical_cwd(tmp_path, monkeypatch, session_id):
     workspace = tmp_path / "workspace"
