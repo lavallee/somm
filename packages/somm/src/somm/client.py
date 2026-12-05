@@ -3140,6 +3140,7 @@ class SommLLM:
         source_call_id: str | None = None,
         data_boundary: str | None = None,
         timeout: float | None = None,
+        correlation_id: str | None = None,
     ) -> tuple[Any, SommResult]:
         """Ask for JSON. Returns ``(value, result)``; raises on failure.
 
@@ -3164,6 +3165,10 @@ class SommLLM:
         every retry goes back to the same target rather than wandering onto
         another model mid-schedule. Pass ``allow_fallback=True`` to let a
         failed pin be rescued by the router chain.
+
+        ``correlation_id`` stamps every attempt's ledger row (retries
+        included) with an external id, such as a benchmark case id, so
+        ``somm calls-export --correlation-id`` returns them for that case.
         """
         if schema is None:
             wl = self.repo.workload_by_name(workload, self.config.project)
@@ -3188,6 +3193,7 @@ class SommLLM:
             source_call_id=source_call_id,
             data_boundary=data_boundary,
             timeout=timeout,
+            correlation_id=correlation_id,
         )
 
     def _structured(
@@ -3308,6 +3314,7 @@ class SommLLM:
         source_call_id: str | None = None,
         data_boundary: str | None = None,
         timeout: float | None = None,
+        correlation_id: str | None = None,
     ) -> tuple[Any, SommResult]:
         """Await :meth:`generate_structured` using the same strict pipeline."""
         import asyncio
@@ -3332,6 +3339,7 @@ class SommLLM:
             source_call_id=source_call_id,
             data_boundary=data_boundary,
             timeout=timeout,
+            correlation_id=correlation_id,
         )
 
     def extract_structured(

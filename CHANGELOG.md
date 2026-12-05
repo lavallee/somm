@@ -7,6 +7,17 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Added
+- `somm calls-export` and `somm_core.read.export_calls` print one JSON object
+  per call, oldest first, for joining a ledger to an external scorer.
+  `--correlation-id` matches the id and its `:`-namespaced descendants. Each row
+  adds `requested` (the route's first choice), `served`, and
+  `canonical_model_id`, `canonical_source` and `requested_canonical_model_id`,
+  resolved through `model_aliases` at read time so a later alias row covers
+  older calls.
+- `generate_structured` and `agenerate_structured` accept `correlation_id`,
+  which stamps every attempt, retries included.
+
 ### Fixed
 - OpenCode harness: a structured `provider.quota` / plan-limit `error` event (e.g. MiniMax "Token Plan usage limit reached (2056)", OpenCode "Free usage limit reached") is now `budget_exhausted` when no reset is stated and `rate_limit` (with `retry_after_s`) when one is, mirroring claude-cli seat limits. Previously it scanned as a bare `rate_limit` with no delay, or `failed` when it arrived after a `tool-calls` step, so runners retried a dead plan in seconds.
 
