@@ -7,6 +7,17 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.31.1] — 2026-12-06
+
+### Changed
+- Pruned `packages/somm-skill/src/somm_skill/SKILL.md` by 59% (23,305 B to 9,505 B)
+  while preserving all §10 guardrails and behavioral contracts, added a Ruff `TID251`
+  banned-api snippet for downstream CI enforcement, and removed the stale
+  `skillopt/somm.candidate.md` snapshot (#115).
+
+### Fixed
+- Upgraded `filelock` to `4.3.3` in `uv.lock` to clear `pip-audit` CVEs (#115).
+
 ## [0.31.0] — 2026-12-05
 
 ### Added
