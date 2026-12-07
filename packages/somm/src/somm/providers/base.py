@@ -77,6 +77,13 @@ class SommRequest:
     # Seconds this one call may take, overriding the adapter's configured
     # timeout (SOMM_HTTP_TIMEOUT). None = use the adapter's own.
     timeout: float | None = None
+    # Workload name for provider-side cache routing (e.g. OpenAI
+    # prompt_cache_key derivation). Populated automatically by SommLLM.
+    workload: str | None = None
+    # Explicit provider prompt-cache routing key (OpenAI / ChatGPT
+    # `prompt_cache_key`). When None on OpenAI/ChatGPT and `workload` is set,
+    # a stable key `somm:<workload>:<sha256(system)[:12]>` is derived.
+    prompt_cache_key: str | None = None
 
 
 @dataclass(slots=True)

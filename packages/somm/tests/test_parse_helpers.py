@@ -185,6 +185,21 @@ def test_extract_cache_tokens_openai_shape():
     assert extract_cache_tokens(raw) == (56, None)
 
 
+def test_extract_cache_tokens_openrouter_cache_write_and_gemini_cached_content():
+    openrouter_raw = {
+        "usage": {
+            "prompt_tokens_details": {
+                "cached_tokens": 120,
+                "cache_write_tokens": 340,
+            }
+        }
+    }
+    assert extract_cache_tokens(openrouter_raw) == (120, 340)
+
+    gemini_raw = {"usage": {"cached_content_token_count": 789}}
+    assert extract_cache_tokens(gemini_raw) == (789, None)
+
+
 def test_extract_cache_tokens_empty_and_garbage_never_raises():
     assert extract_cache_tokens(None) == (None, None)
     assert extract_cache_tokens({"usage": "bad"}) == (None, None)

@@ -124,6 +124,8 @@ def validate_request(name: str, request: HarnessRequest) -> None:
         unsupported.append("ephemeral")
     if request.network_access is not None and not caps.network_sandbox:
         unsupported.append("network_access")
+    if request.append_system_prompt and not caps.append_system_prompt:
+        unsupported.append("append_system_prompt")
     if unsupported:
         raise HarnessCapabilityError(
             f"harness {name!r} cannot honor {', '.join(unsupported)}; "

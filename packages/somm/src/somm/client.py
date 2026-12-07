@@ -1995,6 +1995,7 @@ class SommLLM:
                 reasoning_effort=reasoning_effort,
                 claude_cli_text_only=claude_cli_text_only,
                 timeout=timeout,
+                workload=workload,
             )
 
         req = request()

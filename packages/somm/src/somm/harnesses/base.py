@@ -90,6 +90,7 @@ class HarnessCapabilities:
     sandbox_modes: frozenset[str] = frozenset()
     ephemeral: bool = False
     network_sandbox: bool = False
+    append_system_prompt: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -107,6 +108,7 @@ class HarnessCapabilities:
             "sandbox_modes": sorted(self.sandbox_modes),
             "ephemeral": self.ephemeral,
             "network_sandbox": self.network_sandbox,
+            "append_system_prompt": self.append_system_prompt,
         }
 
 
@@ -144,6 +146,10 @@ class HarnessRequest:
     # cancel or reap the whole tree. Off by default; a plain `run()` does not
     # need it.
     start_new_session: bool = False
+    # Extra system instructions appended to the harness's default system prompt
+    # (e.g. Claude CLI `--append-system-prompt`). Keeps stable instructions in
+    # the cached system prefix rather than repeating them in every user turn.
+    append_system_prompt: str | None = None
 
     def resolved_cwd(self) -> str:
         path = Path(self.cwd).expanduser().resolve(strict=True)

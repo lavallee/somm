@@ -166,3 +166,50 @@ def test_http_bad_request_retains_type_and_request_id_without_retries(monkeypatc
     assert error.value.status_code==400
     assert error.value.provider_code=='unsupported_parameter'
     assert error.value.provider_request_id=='req-synthetic'
+
+
+def test_chatgpt_prompt_cache_key_auto_derived_and_override(monkeypatch):
+    import hashlib
+
+    from somm.providers.base import SommRequest
+
+    seen_payloads: list[dict] = []
+    original = httpx.Client
+    completed = {
+        "type": "response.completed",
+        "response": {
+            "status": "completed",
+            "id": "r1",
+            "model": "gpt-5",
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": "ok"}]}],
+            "usage": {"input_tokens": 2, "output_tokens": 1},
+        },
+    }
+
+    def handler(request):
+        seen_payloads.append(json.loads(request.content))
+        return httpx.Response(200, text="data: " + json.dumps(completed) + "\n\n")
+
+    monkeypatch.setattr(
+        "somm.providers.chatgpt.httpx.Client",
+        lambda **kw: original(transport=httpx.MockTransport(handler), **kw),
+    )
+    provider = ChatGPTProvider(auth=Mock(access_token=Mock(return_value="synthetic")))
+    system = "stable system prompt"
+    expected_digest = hashlib.sha256(system.encode("utf-8")).hexdigest()[:12]
+
+    provider.generate(SommRequest(prompt="hi", system=system, model="gpt-5", workload="triage"))
+    provider.generate(
+        SommRequest(
+            prompt="hi",
+            system=system,
+            model="gpt-5",
+            workload="triage",
+            prompt_cache_key="pinned-key",
+        )
+    )
+    provider.generate(SommRequest(prompt="hi", system=system, model="gpt-5"))
+
+    assert seen_payloads[0]["prompt_cache_key"] == f"somm:triage:{expected_digest}"
+    assert seen_payloads[1]["prompt_cache_key"] == "pinned-key"
+    assert "prompt_cache_key" not in seen_payloads[2]

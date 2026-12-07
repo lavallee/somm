@@ -1253,3 +1253,19 @@ def test_seat_reset_uses_elapsed_time_across_clock_changes(instant, clock, secon
 
 def test_unrepresentable_retry_after_is_unavailable():
     assert base_module.retry_after_from_text("retry-after: " + "9" * 500) is None
+
+
+def test_claude_cli_harness_append_system_prompt(tmp_path: Path) -> None:
+    req = _request(tmp_path, append_system_prompt="Follow house rules.")
+    harnesses.validate_request("claude-cli", req)
+    argv = harnesses.get("claude-cli").build_argv(req)
+    assert "--append-system-prompt" in argv
+    assert argv[argv.index("--append-system-prompt") + 1] == "Follow house rules."
+
+    # Omitted when not set.
+    argv_plain = harnesses.get("claude-cli").build_argv(_request(tmp_path))
+    assert "--append-system-prompt" not in argv_plain
+
+    # Rejected fail-closed on harnesses without append_system_prompt capability.
+    with pytest.raises(HarnessCapabilityError, match="append_system_prompt"):
+        harnesses.validate_request("codex", req)

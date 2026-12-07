@@ -36,17 +36,22 @@ def _patch_client(handler):
     return _MockedClient
 
 
-def test_claude_cli_runs_in_private_temp_cwd(monkeypatch):
+def test_claude_cli_runs_in_stable_scratch_cwd(monkeypatch, tmp_path):
     from somm.providers.claude_cli import ClaudeCLIProvider
 
-    captured: dict[str, Path] = {}
+    monkeypatch.setenv("HOME", str(tmp_path))
+    cwds: list[Path] = []
+    cmds: list[list[str]] = []
+    inputs: list[str] = []
 
     def fake_run(cmd, *, input, capture_output, text, timeout, cwd, env):
         run_cwd = Path(cwd)
         assert run_cwd.is_dir()
-        assert run_cwd.name.startswith("somm-claude-cli-")
+        assert run_cwd == tmp_path / ".cache" / "somm" / "claude-cli-cwd"
         assert "ANTHROPIC_API_KEY" not in env
-        captured["cwd"] = run_cwd
+        cwds.append(run_cwd)
+        cmds.append(cmd)
+        inputs.append(input)
         return subprocess.CompletedProcess(
             cmd,
             0,
@@ -57,11 +62,134 @@ def test_claude_cli_runs_in_private_temp_cwd(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "should-not-pass-through")
     monkeypatch.setattr("somm.providers.claude_cli.subprocess.run", fake_run)
 
-    resp = ClaudeCLIProvider(binary="claude").generate(SommRequest(prompt="hi"))
+    provider = ClaudeCLIProvider(binary="claude")
+    resp1 = provider.generate(SommRequest(prompt="hi", system="be terse"))
+    resp2 = provider.generate(SommRequest(prompt="again"))
 
-    assert resp.text == "ok"
-    assert captured["cwd"]
-    assert not captured["cwd"].exists()
+    assert resp1.text == "ok" and resp2.text == "ok"
+    assert cwds[0] == cwds[1]
+    assert cwds[0].exists()
+    assert "--system-prompt" in cmds[0]
+    assert cmds[0][cmds[0].index("--system-prompt") + 1] == "be terse"
+    assert inputs[0] == "hi"
+    assert "--system-prompt" not in cmds[1]
+    assert inputs[1] == "again"
+
+
+def test_claude_cli_scratch_cwd_falls_back_to_tempdir(monkeypatch, tmp_path):
+    import tempfile
+
+    from somm.providers.claude_cli import _scratch_cwd
+
+    monkeypatch.setattr("somm.providers.claude_cli.Path.home", lambda: tmp_path / "home")
+    real_mkdir = Path.mkdir
+
+    def fail_home_cache(self, *args, **kwargs):
+        if "claude-cli-cwd" in str(self) and str(tmp_path / "home") in str(self):
+            raise PermissionError("read-only home")
+        return real_mkdir(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", fail_home_cache)
+    cwd = _scratch_cwd()
+    assert Path(cwd).is_dir()
+    assert str(Path(tempfile.gettempdir())) in cwd
+
+
+def test_codex_cli_parses_jsonl_usage_and_final_message(monkeypatch):
+    import json
+
+    from somm.providers.codex_cli import CodexCLIProvider
+    from somm_core.parse import extract_cache_tokens
+
+    events = [
+        {"type": "thread.started", "thread_id": "t_1"},
+        {"type": "item.completed", "item": {"type": "agent_message", "text": "draft"}},
+        {"type": "item.completed", "item": {"type": "agent_message", "text": "final answer"}},
+        {
+            "type": "turn.completed",
+            "usage": {
+                "input_tokens": 1200,
+                "cached_input_tokens": 900,
+                "output_tokens": 45,
+                "reasoning_output_tokens": 10,
+            },
+        },
+    ]
+    jsonl = "\n".join(json.dumps(e) for e in events) + "\n"
+    seen_cmd: list[str] = []
+
+    def fake_run(cmd, *, input, capture_output, text, timeout, cwd, env):
+        seen_cmd.extend(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout=jsonl, stderr="")
+
+    monkeypatch.setattr("somm.providers.codex_cli.subprocess.run", fake_run)
+    resp = CodexCLIProvider(binary="codex").generate(SommRequest(prompt="hi", model="gpt-5-codex"))
+
+    assert "--json" in seen_cmd
+    assert resp.text == "final answer"
+    assert resp.tokens_in == 1200
+    assert resp.tokens_out == 45
+    assert resp.reasoning_tokens == 10
+    assert extract_cache_tokens(resp.raw) == (900, None)
+
+
+def test_codex_cli_turn_failed_raises_upstream_5xx(monkeypatch):
+    import json
+
+    from somm.providers.codex_cli import CodexCLIProvider
+
+    jsonl = json.dumps({"type": "turn.failed", "error": {"message": "boom"}}) + "\n"
+
+    def fake_run(cmd, *, input, capture_output, text, timeout, cwd, env):
+        return subprocess.CompletedProcess(cmd, 0, stdout=jsonl, stderr="")
+
+    monkeypatch.setattr("somm.providers.codex_cli.subprocess.run", fake_run)
+    with pytest.raises(SommUpstream5xx, match="codex exec failed"):
+        CodexCLIProvider(binary="codex").generate(SommRequest(prompt="hi"))
+
+
+def test_openai_prompt_cache_key_auto_derived_and_override():
+    import hashlib
+
+    oai = OpenAIProvider(api_key="k", default_model="gpt-4o")
+    system = "You are a precise classifier."
+    expected_digest = hashlib.sha256(system.encode("utf-8")).hexdigest()[:12]
+
+    # Auto-derived when workload is set on OpenAIProvider.
+    payload = oai._build_payload(
+        SommRequest(prompt="hi", system=system, workload="classify"), "gpt-4o"
+    )
+    assert payload["prompt_cache_key"] == f"somm:classify:{expected_digest}"
+
+    # Explicit override wins.
+    payload_explicit = oai._build_payload(
+        SommRequest(
+            prompt="hi", system=system, workload="classify", prompt_cache_key="custom:key"
+        ),
+        "gpt-4o",
+    )
+    assert payload_explicit["prompt_cache_key"] == "custom:key"
+
+    # Omitted when neither workload nor explicit key is provided.
+    payload_none = oai._build_payload(SommRequest(prompt="hi", system=system), "gpt-4o")
+    assert "prompt_cache_key" not in payload_none
+
+
+def test_openai_compat_non_openai_does_not_auto_derive_prompt_cache_key():
+    mm = MinimaxProvider(api_key="k")
+
+    # Not auto-derived on non-OpenAI compat servers even when workload is set.
+    payload = mm._build_payload(
+        SommRequest(prompt="hi", system="sys", workload="classify"), "MiniMax-M2.7"
+    )
+    assert "prompt_cache_key" not in payload
+
+    # Explicit override is still forwarded.
+    payload_explicit = mm._build_payload(
+        SommRequest(prompt="hi", system="sys", workload="classify", prompt_cache_key="explicit-k"),
+        "MiniMax-M2.7",
+    )
+    assert payload_explicit["prompt_cache_key"] == "explicit-k"
 
 
 def test_codex_cli_runs_in_private_temp_cwd(monkeypatch):

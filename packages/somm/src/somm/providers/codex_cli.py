@@ -11,6 +11,7 @@ the installed codex when its seat is live before leaning on it.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import tempfile
@@ -26,6 +27,57 @@ from somm.providers.base import (
     SommRequest,
     SommResponse,
 )
+
+
+def _int_or_none(value: object) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_codex_jsonl(stdout: str) -> tuple[str, dict | None, dict | None] | None:
+    """Parse ``codex exec --json`` JSONL output.
+
+    Returns ``(text, usage, failed_event)`` when at least one JSON object event
+    was parsed, or ``None`` when stdout is plain non-JSON text (graceful
+    fallback for older CLIs or plain-text mocks).
+    """
+    parsed_events = 0
+    final_text: str | None = None
+    usage: dict | None = None
+    failed_event: dict | None = None
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        parsed_events += 1
+        etype = event.get("type")
+        if etype == "item.completed":
+            item = event.get("item")
+            if (
+                isinstance(item, dict)
+                and item.get("type") == "agent_message"
+                and isinstance(item.get("text"), str)
+            ):
+                final_text = item["text"]
+        elif etype == "turn.completed":
+            event_usage = event.get("usage")
+            if isinstance(event_usage, dict):
+                usage = event_usage
+        elif etype == "turn.failed":
+            failed_event = event
+    if parsed_events == 0:
+        return None
+    return (final_text or "").strip(), usage, failed_event
 
 
 class CodexCLIProvider:
@@ -51,19 +103,20 @@ class CodexCLIProvider:
 
     def generate(self, request: SommRequest) -> SommResponse:
         model = request.model or self.default_model
-        cmd = [self.binary, "exec", "--skip-git-repo-check"]
+        cmd = [self.binary, "exec", "--json", "--skip-git-repo-check"]
         if model:
             cmd += ["-m", model]
         cmd += ["-"]  # read the prompt from stdin
         # Seat-billing, same rationale as claude-cli: an ambient
         # OPENAI_API_KEY would flip the CLI to API-key billing.
         env = {k: v for k, v in os.environ.items() if k != "OPENAI_API_KEY"}
+        prompt_text = self._prompt_text(request)
         timeout = request.timeout or self.timeout
         t0 = time.monotonic()
         try:
             with tempfile.TemporaryDirectory(prefix="somm-codex-cli-") as cwd:
                 proc = subprocess.run(
-                    cmd, input=self._prompt_text(request), capture_output=True, text=True,
+                    cmd, input=prompt_text, capture_output=True, text=True,
                     timeout=timeout, cwd=cwd, env=env,
                 )
         except subprocess.TimeoutExpired as e:
@@ -72,16 +125,58 @@ class CodexCLIProvider:
 
         if proc.returncode != 0:
             raise SommUpstream5xx(f"codex exec exit {proc.returncode}: {(proc.stderr or proc.stdout).strip()[-300:]}")
+
+        from somm_core.parse import estimate_prompt_tokens
+
+        parsed = _parse_codex_jsonl(proc.stdout)
+        if parsed is not None:
+            text, usage, failed_event = parsed
+            if failed_event is not None and not text:
+                raise SommUpstream5xx(
+                    f"codex exec failed: {failed_event.get('error') or failed_event}"
+                )
+            if not text and not request.allow_empty:
+                raise SommEmptyResponse("codex exec produced no output")
+
+            tokens_in = _int_or_none(usage.get("input_tokens")) if usage else None
+            tokens_out = _int_or_none(usage.get("output_tokens")) if usage else None
+            cached_in = _int_or_none(usage.get("cached_input_tokens")) if usage else None
+            reasoning_out = _int_or_none(usage.get("reasoning_output_tokens")) if usage else None
+
+            raw: dict = {"stdout_chars": len(text)}
+            if usage is not None:
+                raw_usage: dict = dict(usage)
+                if cached_in is not None:
+                    raw_usage.setdefault("prompt_tokens_details", {"cached_tokens": cached_in})
+                raw["usage"] = raw_usage
+
+            return SommResponse(
+                text=text,
+                model=model or "codex-cli",
+                tokens_in=(
+                    tokens_in
+                    if tokens_in is not None
+                    else estimate_prompt_tokens(prompt_text, image_token_cost=0)
+                ),
+                tokens_out=(
+                    tokens_out
+                    if tokens_out is not None
+                    else estimate_prompt_tokens(text, image_token_cost=0)
+                ),
+                latency_ms=latency_ms,
+                raw=raw,
+                reasoning_tokens=reasoning_out,
+            )
+
+        # Plain-text fallback when stdout is not JSONL.
         text = proc.stdout.strip()
         if not text and not request.allow_empty:
             raise SommEmptyResponse("codex exec produced no output")
 
-        # No usage envelope from `codex exec` → estimate tokens for telemetry.
-        from somm_core.parse import estimate_prompt_tokens
         return SommResponse(
             text=text,
             model=model or "codex-cli",
-            tokens_in=estimate_prompt_tokens(self._prompt_text(request), image_token_cost=0),
+            tokens_in=estimate_prompt_tokens(prompt_text, image_token_cost=0),
             tokens_out=estimate_prompt_tokens(text, image_token_cost=0),
             latency_ms=latency_ms,
             raw={"stdout_chars": len(text)},
