@@ -76,12 +76,14 @@ class OpenRouterProvider(OpenAICompatProvider):
         timeout: float = 60.0,
         referer: str = "https://github.com/lavallee/somm",
         app_title: str = "somm",
+        auto_cache: bool = True,
     ) -> None:
         super().__init__(api_key=api_key, timeout=timeout)
         self.roster = list(roster) if roster else list(DEFAULT_FREE_ROSTER)
         self.tracker = tracker
         self.referer = referer
         self.app_title = app_title
+        self.auto_cache = auto_cache
 
     # ------------------------------------------------------------------
 
@@ -94,6 +96,24 @@ class OpenRouterProvider(OpenAICompatProvider):
         # only this object, so a generic top-level effort may be ignored.
         if (effort := payload.pop("reasoning_effort", None)) is not None:
             payload["reasoning"] = {"enabled": False} if effort == "none" else {"effort": effort}
+        if self.auto_cache and model.startswith(("anthropic/", "google/gemini-")):
+            payload["messages"] = [
+                {
+                    **msg,
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": msg["content"],
+                            "cache_control": {"type": "ephemeral"},
+                        }
+                    ],
+                }
+                if msg.get("role") == "system"
+                and isinstance(msg.get("content"), str)
+                and msg["content"]
+                else msg
+                for msg in payload.get("messages") or ()
+            ]
         # OpenRouter now returns usage (with `cost`) on every response; the
         # flag is a no-op there but still turns it on for older gateways that
         # speak the same wire format. The base records `usage.cost` as a

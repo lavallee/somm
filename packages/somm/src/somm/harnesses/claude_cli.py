@@ -40,6 +40,7 @@ class ClaudeCLIHarness(BaseHarness):
         reports_model=True,
         model_families=frozenset({"anthropic"}),
         prompt_via_stdin=True,
+        append_system_prompt=True,
     )
     # The seat bills the subscription; a key in the environment would bill
     # the API account and attribute the spend to the wrong plan.
@@ -68,6 +69,8 @@ class ClaudeCLIHarness(BaseHarness):
             argv.extend(["--permission-mode", "bypassPermissions"])
         if request.session_id:
             argv.extend(["--resume", request.session_id])
+        if request.append_system_prompt:
+            argv.extend(["--append-system-prompt", request.append_system_prompt])
         argv.extend(str(arg) for arg in request.extra)
         return argv
 

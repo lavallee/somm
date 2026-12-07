@@ -25,6 +25,7 @@ from somm.providers._http import (
     shared_client,
 )
 from somm.providers._openai_compat import (
+    _resolve_prompt_cache_key,
     _translate_content_to_openai,
     _translate_messages_to_openai,
 )
@@ -269,6 +270,8 @@ class ChatGPTProvider:
             if output_format.get("type") == "json_schema":
                 output_format = {"type": "json_schema", **output_format["json_schema"]}
             payload["text"] = {"format": output_format}
+        if body.get("prompt_cache_key"):
+            payload["prompt_cache_key"] = body["prompt_cache_key"]
         try:
             token = self.auth.access_token()
         except ChatGPTAuthError as exc:
@@ -330,6 +333,9 @@ class ChatGPTProvider:
             from somm.providers._openai_compat import _translate_tool_choice_to_openai
 
             body["tool_choice"] = _translate_tool_choice_to_openai(request.tool_choice)
+        cache_key = _resolve_prompt_cache_key(request, auto_derive=True)
+        if cache_key:
+            body["prompt_cache_key"] = cache_key
         started = time.monotonic()
         result = self.complete_chat(body, timeout=request.timeout)
         message = result["choices"][0]["message"]

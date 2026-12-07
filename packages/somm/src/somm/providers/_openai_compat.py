@@ -11,6 +11,7 @@ treats every provider uniformly. Each subclass just overrides `name`,
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 from typing import TYPE_CHECKING
@@ -145,6 +146,9 @@ class OpenAICompatProvider:
                 payload["response_format"] = translated
         if request.reasoning_effort is not None:
             payload["reasoning_effort"] = request.reasoning_effort
+        cache_key = _resolve_prompt_cache_key(request, auto_derive=(self.name == "openai"))
+        if cache_key:
+            payload["prompt_cache_key"] = cache_key
         return payload
 
     # ------------------------------------------------------------------
@@ -645,3 +649,23 @@ def _normalize_finish_reason(reason: str | None) -> str:
 def _uses_max_completion_tokens(model: str) -> bool:
     """Newer OpenAI reasoning/chat models reject legacy `max_tokens`."""
     return model.lower().startswith(("gpt-5", "o1", "o3", "o4"))
+
+
+def _resolve_prompt_cache_key(request: SommRequest, *, auto_derive: bool) -> str | None:
+    """Return the OpenAI `prompt_cache_key` to send, if any.
+
+    An explicit ``request.prompt_cache_key`` is always honored. Otherwise,
+    when ``auto_derive`` is True (OpenAI / ChatGPT) and a workload is known,
+    derive a stable short key ``somm:<workload>:<sha256(system)[:12]>`` so
+    requests sharing a workload and system prompt route to the same cache
+    shard.
+    """
+    if request.prompt_cache_key:
+        return request.prompt_cache_key
+    if not auto_derive:
+        return None
+    workload = request.workload or (request.metadata or {}).get("somm_workload")
+    if not workload:
+        return None
+    digest = hashlib.sha256((request.system or "").encode("utf-8")).hexdigest()[:12]
+    return f"somm:{workload}:{digest}"

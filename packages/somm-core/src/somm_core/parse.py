@@ -158,11 +158,16 @@ def extract_cache_tokens(raw: dict | None) -> tuple[int | None, int | None]:
             openai_cached = _int_or_none(details.get("cached_tokens"))
             if openai_cached is not None:
                 cache_in = openai_cached
+            cache_write = _int_or_none(details.get("cache_write_tokens"))
+            if cache_write is not None:
+                cache_out = cache_write
 
         # DeepSeek reports the split at the top of usage rather than in
-        # prompt_tokens_details.
+        # prompt_tokens_details; Gemini reports cached_content_token_count.
         if cache_in is None:
             cache_in = _int_or_none(usage.get("prompt_cache_hit_tokens"))
+        if cache_in is None:
+            cache_in = _int_or_none(usage.get("cached_content_token_count"))
 
         return cache_in, cache_out
     except Exception:

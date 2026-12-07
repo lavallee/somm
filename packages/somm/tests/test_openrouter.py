@@ -404,3 +404,43 @@ def test_roster_health_write_failure_after_success_returns_the_answer(tmp_path, 
     p = OpenRouterProvider(api_key="k", roster=["m-a", "m-b"], tracker=tr)
     assert p.generate(SommRequest(prompt="hi")).text == "ok"
     assert seen == ["m-a"]
+
+
+@pytest.mark.parametrize("model", ["anthropic/claude-sonnet-4-6", "google/gemini-2.5-pro"])
+def test_openrouter_auto_cache_marks_system_prompt_ephemeral(model):
+    p = OpenRouterProvider(api_key="k")
+    payload = p._build_payload(SommRequest(prompt="hi", system="stable instructions"), model)
+    sys_msg = payload["messages"][0]
+    assert sys_msg == {
+        "role": "system",
+        "content": [
+            {
+                "type": "text",
+                "text": "stable instructions",
+                "cache_control": {"type": "ephemeral"},
+            }
+        ],
+    }
+
+
+def test_openrouter_auto_cache_skips_other_models_disabled_and_structured_content():
+    # Non-Anthropic / non-Gemini models stay plain strings.
+    p = OpenRouterProvider(api_key="k")
+    for other_model in ("openai/gpt-4o", "google/gemma-4-31b-it:free"):
+        payload = p._build_payload(SommRequest(prompt="hi", system="sys"), other_model)
+        assert payload["messages"][0] == {"role": "system", "content": "sys"}
+
+    # auto_cache=False disables conversion.
+    p_off = OpenRouterProvider(api_key="k", auto_cache=False)
+    payload_off = p_off._build_payload(
+        SommRequest(prompt="hi", system="sys"), "anthropic/claude-sonnet-4-6"
+    )
+    assert payload_off["messages"][0] == {"role": "system", "content": "sys"}
+
+    # Caller's messages list is not mutated when system is inside messages.
+    caller_msgs = [{"role": "system", "content": "sys"}, {"role": "user", "content": "hi"}]
+    payload_msgs = p._build_payload(
+        SommRequest(prompt="", messages=caller_msgs), "anthropic/claude-sonnet-4-6"
+    )
+    assert isinstance(payload_msgs["messages"][0]["content"], list)
+    assert caller_msgs[0]["content"] == "sys"

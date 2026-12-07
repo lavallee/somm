@@ -22,6 +22,7 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 from somm_core.parse import anthropic_prompt_tokens
 
@@ -61,6 +62,26 @@ _LEAN_ARGS = ["--tools", "", "--strict-mcp-config", "--setting-sources", ""]
 _NO_PERSIST = "--no-session-persistence"  # absent from old CLIs; see generate()
 
 
+def _scratch_cwd() -> str:
+    """Return a single stable empty scratch directory for ``claude -p``.
+
+    A stable path keeps Claude Code's workspace-keyed prompt prefix identical
+    across calls so Anthropic prompt caching can hit, while staying outside
+    any repo so no CLAUDE.md or project files are loaded.
+    """
+    target = Path.home() / ".cache" / "somm" / "claude-cli-cwd"
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        return str(target)
+    except OSError:
+        fallback = Path(tempfile.gettempdir()) / "somm-claude-cli-cwd"
+        try:
+            fallback.mkdir(parents=True, exist_ok=True)
+            return str(fallback)
+        except OSError:
+            return tempfile.gettempdir()
+
+
 class ClaudeCLIProvider:
     name = "claude-cli"
 
@@ -91,13 +112,15 @@ class ClaudeCLIProvider:
         p = request.prompt
         if not isinstance(p, str):  # flatten content blocks to text
             p = "\n".join(b.get("text", "") if isinstance(b, dict) else str(b) for b in p)
-        return f"{request.system}\n\n{p}" if request.system else p
+        return p
 
     def generate(self, request: SommRequest) -> SommResponse:
         model = request.model or self.default_model
         if not request.model and self.default_model == DEFAULT_MODEL:
             _warn_default_model_once()
         cmd = [self.binary, "-p", "--output-format", "json", "--model", model]
+        if request.system:
+            cmd += ["--system-prompt", request.system]
         if request.claude_cli_text_only:
             if self.extra_args:
                 raise SommBadRequest(
@@ -118,19 +141,19 @@ class ClaudeCLIProvider:
         }
         prompt = self._prompt_text(request)
         timeout = request.timeout or self.timeout
+        cwd = _scratch_cwd()
         t0 = time.monotonic()
         try:
-            with tempfile.TemporaryDirectory(prefix="somm-claude-cli-") as cwd:
-                def run(argv: list[str]) -> subprocess.CompletedProcess[str]:
-                    return subprocess.run(
-                        argv, input=prompt, capture_output=True, text=True,
-                        timeout=timeout, cwd=cwd, env=env,
-                    )
+            def run(argv: list[str]) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    argv, input=prompt, capture_output=True, text=True,
+                    timeout=timeout, cwd=cwd, env=env,
+                )
 
-                # A provider call is a one-shot: leave no session transcript behind.
-                proc = run(cmd + [_NO_PERSIST])
-                if proc.returncode != 0 and f"unknown option '{_NO_PERSIST}'" in (proc.stderr or ""):
-                    proc = run(cmd)  # CLI too old to know the flag
+            # A provider call is a one-shot: leave no session transcript behind.
+            proc = run(cmd + [_NO_PERSIST])
+            if proc.returncode != 0 and f"unknown option '{_NO_PERSIST}'" in (proc.stderr or ""):
+                proc = run(cmd)  # CLI too old to know the flag
         except subprocess.TimeoutExpired as e:
             raise SommTimeout(f"claude -p timed out after {timeout:.0f}s") from e
         latency_ms = int((time.monotonic() - t0) * 1000)
