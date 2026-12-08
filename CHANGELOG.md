@@ -7,6 +7,13 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.32.0] — 2026-12-08
+
+### Added
+- Meta Muse Code CLI harness (`muse-cli`, wrapping `muse exec --json`) with headless caching/privacy defaults (`--no-foreign-personal-context`, `--contributor-mode off`, `--disable-request-user-input`, `--disable-reminders`, `--context-compaction-strategy prefix-extension-summary/v1`), `--session-id` resume support, and `5h`/`7d` vendor window parsing (#118).
+- `MuseCLIProvider` (`muse-cli`) for `somm.llm()` and `somm serve` using `--preset empty`, `--output-schema`, and shared JSONL telemetry (`tokens_in`, `tokens_out`, `cached_tokens`, `reasoning_tokens`) (#118).
+- Prompt caching improvements across OpenAI, OpenRouter, Claude CLI, and Codex CLI (#117).
+
 ## [0.31.1] — 2026-12-06
 
 ### Changed
