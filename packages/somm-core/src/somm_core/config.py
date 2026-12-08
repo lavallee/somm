@@ -59,11 +59,13 @@ class Config:
     # flag set (no tools / MCP / settings sources) so a project can tune it.
     claude_cli_model: str | None = "claude-haiku-5-5"
     claude_cli_extra_args: list[str] | None = None
-    # Explicit paths to the seat binaries (SOMM_CLAUDE_BIN / SOMM_CODEX_BIN).
+    # Explicit paths to the seat binaries (SOMM_CLAUDE_BIN / SOMM_CODEX_BIN / SOMM_MUSE_BIN).
     # None means: look on PATH, then in the well-known user bin dirs. Set it
     # when somm runs under a service manager whose PATH lacks ~/.local/bin.
     claude_cli_bin: str | None = None
     codex_cli_bin: str | None = None
+    muse_cli_bin: str | None = None
+    muse_cli_model: str | None = None
     openai_api_key: str | None = None
     openai_model: str = "gpt-6-luna"
     openai_base_url: str = "https://api.openai.com/v1"
@@ -164,6 +166,7 @@ def load(
         for key in (
             "project", "mode", "ollama_url", "ollama_model", "key_profile",
             "claude_cli_model", "claude_cli_extra_args", "claude_cli_bin", "codex_cli_bin",
+            "muse_cli_bin", "muse_cli_model",
         ):
             if key in somm_cfg:
                 setattr(cfg, key, somm_cfg[key])
@@ -217,6 +220,10 @@ def load(
         cfg.claude_cli_bin = os.environ["SOMM_CLAUDE_BIN"].strip() or None
     if "SOMM_CODEX_BIN" in os.environ:
         cfg.codex_cli_bin = os.environ["SOMM_CODEX_BIN"].strip() or None
+    if "SOMM_MUSE_BIN" in os.environ:
+        cfg.muse_cli_bin = os.environ["SOMM_MUSE_BIN"].strip() or None
+    if "SOMM_MUSE_CLI_MODEL" in os.environ:
+        cfg.muse_cli_model = os.environ["SOMM_MUSE_CLI_MODEL"].strip() or None
     if "SOMM_CLAUDE_CLI_ARGS" in os.environ:
         # Shell-split so an empty flag value survives: `--tools ''` must reach
         # the CLI as two argv entries, the second an empty string. A plain

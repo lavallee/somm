@@ -67,6 +67,7 @@ _DEFAULT_MODES = {
     "ollama": "free",
     "claude-cli": "metered",
     "codex-cli": "metered",
+    "muse-cli": "metered",
 }
 
 

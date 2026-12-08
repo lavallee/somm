@@ -26,6 +26,7 @@ _CONTEXT_SUFFIX = re.compile(r"\[\d+[mk]\]$")  # claude-opus-5[1m]
 _PROVIDER_SPELLING = {
     "claude_cli": "claude-cli",
     "codex_cli": "codex-cli",
+    "muse_cli": "muse-cli",
 }
 
 # Nicknames that resolve to a different concrete model over time. Aliasing

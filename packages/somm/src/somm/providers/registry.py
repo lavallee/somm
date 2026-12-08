@@ -32,6 +32,7 @@ from somm.providers.codex_cli import CodexCLIProvider
 from somm.providers.deepseek import DeepSeekProvider
 from somm.providers.gemini import GeminiProvider
 from somm.providers.minimax import MinimaxProvider
+from somm.providers.muse_cli import MuseCLIProvider
 from somm.providers.ollama import OllamaProvider
 from somm.providers.openai import OpenAIProvider
 from somm.providers.openrouter import OpenRouterProvider
@@ -73,6 +74,7 @@ def _ollama(config: Config, tracker: Any) -> SommProvider | None:
 _CLI_BINARIES: dict[str, tuple[str, str, str]] = {
     "claude-cli": ("claude", "claude_cli_bin", "SOMM_CLAUDE_BIN"),
     "codex-cli": ("codex", "codex_cli_bin", "SOMM_CODEX_BIN"),
+    "muse-cli": ("muse", "muse_cli_bin", "SOMM_MUSE_BIN"),
 }
 
 
@@ -113,6 +115,17 @@ def _codex_cli(config: Config, tracker: Any) -> SommProvider | None:
     if not lookup.found:
         return None
     return CodexCLIProvider(binary=lookup.path, timeout=max(config.http_timeout, 600.0))
+
+
+def _muse_cli(config: Config, tracker: Any) -> SommProvider | None:
+    lookup = cli_binary_lookup("muse-cli", config)
+    if not lookup.found:
+        return None
+    return MuseCLIProvider(
+        binary=lookup.path,
+        default_model=config.muse_cli_model,
+        timeout=max(config.http_timeout, 600.0),
+    )
 
 
 def _chatgpt(config: Config, tracker: Any) -> SommProvider | None:
@@ -204,6 +217,7 @@ BUILTIN_PROVIDER_SPECS: list[ProviderSpec] = [
     ProviderSpec("ollama", _ollama, 90),
     ProviderSpec("claude-cli", _claude_cli, None),
     ProviderSpec("codex-cli", _codex_cli, None),
+    ProviderSpec("muse-cli", _muse_cli, None),
     ProviderSpec("chatgpt", _chatgpt, None),
     ProviderSpec("openrouter", _openrouter, 20),
     ProviderSpec("minimax", _minimax, 10),
@@ -325,7 +339,7 @@ def load_entrypoint_provider_specs() -> list[ProviderSpec]:
 # motivated this: a caller pins ``provider="claude-cli"`` precisely to move a
 # workload OFF the metered chain, so putting them IN the chain would defeat
 # the point — yet leaving them unbuilt made the pin raise "not configured".
-PINNED_ONLY_PROVIDER_NAMES: frozenset[str] = frozenset({"claude-cli", "codex-cli", "chatgpt"})
+PINNED_ONLY_PROVIDER_NAMES: frozenset[str] = frozenset({"claude-cli", "codex-cli", "muse-cli", "chatgpt"})
 
 
 def build_pinned_only_providers(

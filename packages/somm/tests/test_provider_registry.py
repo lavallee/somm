@@ -108,6 +108,7 @@ def test_full_includes_providers_outside_default_order(monkeypatch):
         "ollama",
         "claude-cli",
         "codex-cli",
+        "muse-cli",
         "openrouter",
         "minimax",
         "deepseek",

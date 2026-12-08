@@ -531,6 +531,8 @@ HARNESS_PROVIDERS: dict[str, str] = {
     "claude-cli": "claude-cli",
     "codex": "codex-cli",
     "codex-cli": "codex-cli",
+    "muse": "muse-cli",
+    "muse-cli": "muse-cli",
     "opencode": "opencode",
     "pi": "pi",
 }

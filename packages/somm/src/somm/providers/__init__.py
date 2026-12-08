@@ -27,6 +27,7 @@ from somm.providers.codex_cli import CodexCLIProvider
 from somm.providers.deepseek import DeepSeekProvider
 from somm.providers.gemini import GeminiProvider
 from somm.providers.minimax import MinimaxProvider
+from somm.providers.muse_cli import MuseCLIProvider
 from somm.providers.ollama import OllamaProvider
 from somm.providers.openai import OpenAIProvider
 from somm.providers.openrouter import DEFAULT_FREE_ROSTER, OpenRouterProvider
@@ -42,6 +43,7 @@ __all__ = [
     "OpenAICompatProvider",
     "ClaudeCLIProvider",
     "CodexCLIProvider",
+    "MuseCLIProvider",
     "OllamaProvider",
     "OpenRouterProvider",
     "OpenAIProvider",
