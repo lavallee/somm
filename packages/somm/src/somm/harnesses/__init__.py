@@ -33,20 +33,24 @@ from .base import (
 from .claude_cli import ClaudeCLIHarness
 from .codex import CodexHarness
 from .ledger import DEFAULT_WORKLOAD, check_boundary, harness_route, record_attempt
+from .muse_cli import MuseCLIHarness
 from .opencode import OpenCodeHarness
 from .pi import PiHarness
 
 _CODEX = CodexHarness()
+_MUSE = MuseCLIHarness()
 
 _HARNESSES: dict[str, AgentHarness] = {
     "claude-cli": ClaudeCLIHarness(),
     "codex": _CODEX,
     "codex-cli": _CODEX,
+    "muse": _MUSE,
+    "muse-cli": _MUSE,
     "opencode": OpenCodeHarness(),
     "pi": PiHarness(),
 }
 
-CANONICAL_NAMES = ("claude-cli", "codex", "opencode", "pi")
+CANONICAL_NAMES = ("claude-cli", "codex", "muse-cli", "opencode", "pi")
 
 
 def get(name: str) -> AgentHarness:
@@ -209,6 +213,8 @@ def extract_final_text(capture: str) -> str | None:
 
     claude_result: str | None = None
     codex_result: str | None = None
+    muse_result: str | None = None
+    muse_chunks: list[str] = []
     opencode_chunks: list[str] = []
     pi_text: str | None = None
     for event in decode_json_events(capture):
@@ -218,6 +224,21 @@ def extract_final_text(capture: str) -> str | None:
             item = event.get("item") if isinstance(event.get("item"), dict) else {}
             if item.get("type") == "agent_message" and isinstance(item.get("text"), str):
                 codex_result = item["text"]
+        payload_type = event.get("payload_type")
+        payload = event.get("payload") if isinstance(event.get("payload"), dict) else {}
+        if (
+            (
+                (isinstance(payload_type, str) and payload_type.startswith("run.terminal."))
+                or payload.get("kind") == "run_terminal"
+            )
+            and isinstance(payload.get("text"), str)
+            and payload["text"]
+        ):
+            muse_result = payload["text"]
+        if (
+            payload_type == "run.output.delta" or payload.get("kind") == "run_output_delta"
+        ) and isinstance(payload.get("text"), str):
+            muse_chunks.append(payload["text"])
         if event.get("type") == "text":
             part = event.get("part") if isinstance(event.get("part"), dict) else {}
             value = part.get("text") or event.get("text")
@@ -238,6 +259,10 @@ def extract_final_text(capture: str) -> str | None:
         return claude_result
     if codex_result is not None:
         return codex_result
+    if muse_result is not None:
+        return muse_result
+    if muse_chunks:
+        return "".join(muse_chunks)
     if opencode_chunks:
         return "".join(opencode_chunks)
     if pi_text is not None:
@@ -249,6 +274,7 @@ def extract_last_assistant_text(capture: str) -> str | None:
     """Return the last assistant text even when no terminal event exists."""
 
     last: str | None = None
+    muse_chunks: list[str] = []
     for event in decode_json_events(capture):
         if event.get("type") == "assistant":
             message = event.get("message") if isinstance(event.get("message"), dict) else {}
@@ -277,7 +303,26 @@ def extract_last_assistant_text(capture: str) -> str | None:
                 )
                 if text:
                     last = text
-    return last
+        payload_type = event.get("payload_type")
+        payload = event.get("payload") if isinstance(event.get("payload"), dict) else {}
+        if (
+            payload_type == "run.output.delta" or payload.get("kind") == "run_output_delta"
+        ) and isinstance(payload.get("text"), str):
+            muse_chunks.append(payload["text"])
+        if (
+            (
+                (isinstance(payload_type, str) and payload_type.startswith("run.terminal."))
+                or payload.get("kind") == "run_terminal"
+            )
+            and isinstance(payload.get("text"), str)
+            and payload["text"]
+        ):
+            last = payload["text"]
+    if last is not None:
+        return last
+    if muse_chunks:
+        return "".join(muse_chunks)
+    return None
 
 
 def is_event_stream(capture: str) -> bool:
@@ -285,7 +330,7 @@ def is_event_stream(capture: str) -> bool:
 
     lines = capture.splitlines()
     sample = "\n".join(lines[:5] + lines[-5:])
-    return any("type" in event for event in decode_json_events(sample))
+    return any("type" in event or "payload_type" in event for event in decode_json_events(sample))
 
 
 def run(
@@ -361,6 +406,7 @@ __all__ = [
     "HarnessOutcome",
     "HarnessRequest",
     "HarnessResult",
+    "MuseCLIHarness",
     "OpenCodeHarness",
     "PiHarness",
     "available",

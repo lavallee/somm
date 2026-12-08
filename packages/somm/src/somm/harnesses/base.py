@@ -488,6 +488,8 @@ def infer_model_family(model: str | None) -> str | None:
         or re.fullmatch(r"o\d+(?:[-._].*)?", value)
     ):
         return "openai"
+    if value.startswith(("meta/", "muse-", "llama-")):
+        return "meta"
     return None
 
 

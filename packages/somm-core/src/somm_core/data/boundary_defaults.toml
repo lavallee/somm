@@ -184,3 +184,8 @@ basis = "Multi-provider coding agent: the serving provider depends on its own co
 match = "pi"
 tier = "unvetted"
 basis = "Multi-provider coding agent: the serving provider depends on its own configuration."
+
+[[route]]
+match = "muse-cli"
+tier = "unvetted"
+basis = "Meta Muse Code CLI seat: data retention and training terms for subscription accounts have not been audited here; promote in boundary.toml after verifying account contributor-mode and terms."

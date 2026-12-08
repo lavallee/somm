@@ -60,7 +60,12 @@ CORE_SEMCONV_VERSION = "1.45.0"
 
 # somm provider name -> the spec's well-known gen_ai.provider.name value.
 # Anything else is passed through unchanged (the spec allows custom values).
-_PROVIDER_NAMES = {"gemini": "gcp.gemini", "claude-cli": "anthropic", "codex-cli": "openai"}
+_PROVIDER_NAMES = {
+    "gemini": "gcp.gemini",
+    "claude-cli": "anthropic",
+    "codex-cli": "openai",
+    "muse-cli": "meta",
+}
 
 _NS_PER_MS = 1_000_000
 
