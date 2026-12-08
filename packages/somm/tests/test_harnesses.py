@@ -459,6 +459,81 @@ def test_opencode_interrupted_tool_call_reason_is_failure(tmp_path: Path) -> Non
     assert "tool-calls" in result.detail
 
 
+_TOKEN_PLAN = (
+    "Token Plan usage limit reached: Upgrade your Token Plan or purchase Credits "
+    "for more usage. (2056)"
+)
+
+
+def _quota_error(message: str, kind: str = "provider.quota") -> dict:
+    # Shape captured from a live MiniMax coding-plan refusal on 2026-12-08.
+    return {"type": "error", "sessionID": "ses-q", "error": {
+        "type": kind, "message": message, "status": 429,
+        "response": {"body": json.dumps(
+            {"type": "error", "error": {"type": "rate_limit_error", "message": message}}
+        )},
+    }}
+
+
+def test_opencode_plan_quota_without_reset_is_budget_exhausted(tmp_path: Path) -> None:
+    adapter = harnesses.get("opencode")
+    stdout = _write(tmp_path, "stdout", _stream(
+        {"type": "step_start", "part": {"type": "step-start"}}, _quota_error(_TOKEN_PLAN),
+    ))
+    result = adapter.inspect(stdout, _write(tmp_path, "stderr", ""), exit_code=1)
+
+    assert result.outcome is HarnessOutcome.BUDGET_EXHAUSTED
+    assert "provider.quota" in result.detail
+    assert result.retry_after_s is None
+
+
+def test_opencode_quota_mid_run_beats_non_terminal_step(tmp_path: Path) -> None:
+    # The run had done tool calls before the plan ran out; the last step_finish
+    # is a non-terminal "tool-calls" step and must not hide the quota error.
+    adapter = harnesses.get("opencode")
+    stdout = _write(tmp_path, "stdout", _stream(
+        {"type": "step_finish", "part": {"reason": "tool-calls"}},
+        {"type": "step_start", "part": {"type": "step-start"}},
+        _quota_error(_TOKEN_PLAN),
+    ))
+    result = adapter.inspect(stdout, _write(tmp_path, "stderr", ""), exit_code=1)
+
+    assert result.outcome is HarnessOutcome.BUDGET_EXHAUSTED
+
+
+def test_opencode_quota_with_stated_reset_is_rate_limit(tmp_path: Path) -> None:
+    adapter = harnesses.get("opencode")
+    stdout = _write(tmp_path, "stdout", _stream(
+        _quota_error("Free usage limit reached. Resets 3pm (America/New_York)"),
+    ))
+    result = adapter.inspect(stdout, _write(tmp_path, "stderr", ""), exit_code=1)
+
+    assert result.outcome is HarnessOutcome.RATE_LIMIT
+    assert result.retry_after_s is not None
+
+
+def test_opencode_bare_rate_limit_error_event_stays_rate_limit(tmp_path: Path) -> None:
+    adapter = harnesses.get("opencode")
+    stdout = _write(tmp_path, "stdout", _stream(
+        _quota_error("Rate limit exceeded, slow down", kind="provider.rate_limit"),
+    ))
+    result = adapter.inspect(stdout, _write(tmp_path, "stderr", ""), exit_code=1)
+
+    assert result.outcome is HarnessOutcome.RATE_LIMIT
+
+
+def test_opencode_quoted_quota_text_before_a_clean_finish_is_ignored(tmp_path: Path) -> None:
+    adapter = harnesses.get("opencode")
+    stdout = _write(tmp_path, "stdout", _stream(
+        _quota_error(_TOKEN_PLAN),
+        {"type": "text", "sessionID": "ses-1", "part": {"text": "Done."}},
+        {"type": "step_finish", "sessionID": "ses-1", "part": {"reason": "stop"}},
+    ))
+    result = adapter.inspect(stdout, _write(tmp_path, "stderr", ""), exit_code=0)
+
+    assert result.outcome is HarnessOutcome.COMPLETED
+
+
 def test_opencode_tool_calls_then_stop_completes(tmp_path: Path) -> None:
     adapter = harnesses.get("opencode")
     stdout = _write(tmp_path, "stdout", _stream(

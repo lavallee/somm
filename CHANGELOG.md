@@ -7,6 +7,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Fixed
+- OpenCode harness: a structured `provider.quota` / plan-limit `error` event (e.g. MiniMax "Token Plan usage limit reached (2056)", OpenCode "Free usage limit reached") is now `budget_exhausted` when no reset is stated and `rate_limit` (with `retry_after_s`) when one is, mirroring claude-cli seat limits. Previously it scanned as a bare `rate_limit` with no delay, or `failed` when it arrived after a `tool-calls` step, so runners retried a dead plan in seconds.
+
 ## [0.33.0] — 2026-12-10
 
 ### Added
