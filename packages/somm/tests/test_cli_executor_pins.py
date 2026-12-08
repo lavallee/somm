@@ -73,12 +73,12 @@ def cli_on_path(monkeypatch):
 
 def test_pinned_only_build_returns_the_executors_when_binaries_exist(cli_on_path):
     built = build_pinned_only_providers(Config())
-    assert set(built) == {"claude-cli", "codex-cli"}
+    assert set(built) == {"claude-cli", "codex-cli", "muse-cli"}
 
 
 def test_pinned_only_build_skips_names_already_in_the_chain(cli_on_path):
     built = build_pinned_only_providers(Config(), exclude={"claude-cli"})
-    assert set(built) == {"codex-cli"}
+    assert set(built) == {"codex-cli", "muse-cli"}
 
 
 @pytest.fixture
@@ -190,7 +190,8 @@ def test_pin_reaches_an_executor_outside_the_chain(tmp_path, cli_on_path):
     llm = SommLLM(providers=[FakeProvider()], config=_tmp_config(tmp_path))
     assert [p.name for p in llm.providers] == ["fake"]  # chain untouched
     assert llm._pick_provider("claude-cli").name == "claude-cli"
-    assert [p.name for p in llm.all_providers()] == ["fake", "claude-cli", "codex-cli"]
+    assert llm._pick_provider("muse-cli").name == "muse-cli"
+    assert [p.name for p in llm.all_providers()] == ["fake", "claude-cli", "codex-cli", "muse-cli"]
 
 
 def test_unknown_pin_still_fails_loudly(tmp_path, cli_on_path):

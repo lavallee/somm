@@ -79,7 +79,7 @@ def test_muse_cli_registration_and_capabilities() -> None:
     assert caps.reports_usage is True
     assert caps.reports_cost is False
     assert caps.permission_bypass is True
-    assert caps.resume is False
+    assert caps.resume is True
     assert caps.prompt_via_stdin is False
     assert caps.model_families == frozenset({"meta"})
 
@@ -134,6 +134,13 @@ def test_muse_cli_build_argv_safe_and_unsafe(tmp_path: Path) -> None:
         "--json",
         "--workspace",
         str(tmp_path.resolve()),
+        "--no-foreign-personal-context",
+        "--contributor-mode",
+        "off",
+        "--disable-request-user-input",
+        "--disable-reminders",
+        "--context-compaction-strategy",
+        "prefix-extension-summary/v1",
         "--model",
         "muse-spark-1.3",
         "--reasoning-effort",
@@ -151,10 +158,42 @@ def test_muse_cli_build_argv_safe_and_unsafe(tmp_path: Path) -> None:
     assert "--yolo" in unsafe_argv
 
 
+def test_muse_cli_build_argv_session_id_and_extra_overrides(tmp_path: Path) -> None:
+    adapter = harnesses.get("muse-cli")
+    sid = "01a2569a-cf0c-7890-8c2c-fb0588dd87f8"
+    req = _request(
+        tmp_path,
+        session_id=sid,
+        extra=(
+            "--no-foreign-personal-context",
+            "--contributor-mode",
+            "on",
+            "--user-input-auto-resolve",
+            "--disable-reminders",
+            "--context-compaction-strategy=summary-preserved-suffix/v1",
+        ),
+    )
+    harnesses.validate_request("muse-cli", req)
+    argv = adapter.build_argv(req)
+    assert argv.count("--no-foreign-personal-context") == 1
+    assert argv.count("--contributor-mode") == 1
+    assert argv[argv.index("--contributor-mode") + 1] == "on"
+    assert "--disable-request-user-input" not in argv
+    assert "--user-input-auto-resolve" in argv
+    assert argv.count("--disable-reminders") == 1
+    assert "--context-compaction-strategy=summary-preserved-suffix/v1" in argv
+    assert "prefix-extension-summary/v1" not in argv
+    assert argv[argv.index("--session-id") + 1] == sid
+
+    with pytest.raises(HarnessCapabilityError, match="option"):
+        adapter.build_argv(_request(tmp_path, session_id="--bad"))
+    with pytest.raises(HarnessCapabilityError, match="ephemeral"):
+        adapter.build_argv(_request(tmp_path, ephemeral=True, session_id=sid))
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [
-        ("session_id", "01a2569a-cf0c-7890-8c2c-fb0588dd87f8"),
         ("agent", "build"),
         ("prompt_via_stdin", True),
         ("sandbox_mode", "workspace-write"),
