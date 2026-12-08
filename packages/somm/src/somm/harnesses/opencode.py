@@ -253,6 +253,9 @@ class OpenCodeHarness(BaseHarness):
         return steps or None
 
     def classify(self, terminal: dict, stdout_path: Path, stderr_path: Path):
+        limit = _provider_limit(stdout_path)
+        if limit is not None:
+            return limit
         part = terminal.get("part") if isinstance(terminal.get("part"), dict) else {}
         reason = str(part.get("reason") or terminal.get("reason") or "").lower()
         if reason == "stop":
@@ -270,3 +273,56 @@ class OpenCodeHarness(BaseHarness):
                 detail = f"{detail}\n{stderr_detail}"
             return HarnessOutcome.FAILED, detail
         return HarnessOutcome.UNKNOWN, ""
+
+    def classify_without_terminal(self, stdout_path, stderr_path, exit_code):
+        limit = _provider_limit(stdout_path)
+        if limit is not None:
+            return limit
+        return super().classify_without_terminal(stdout_path, stderr_path, exit_code)
+
+
+# A plan or seat window, not a momentary throttle. "rate limit" is deliberately
+# absent: a bare rate limit keeps the generic RATE_LIMIT path.
+_PLAN_LIMIT = re.compile(r"(?:spend|usage|session|weekly) limit", re.IGNORECASE)
+_STATED_RESET = re.compile(r"\bresets?\b|retry[\s\-]?after", re.IGNORECASE)
+
+
+def _trailing_error(path: Path) -> dict | None:
+    """The ``error`` event that ended the run, if one came after the last step.
+
+    OpenCode reports a provider refusal as a structured ``{"type": "error"}``
+    event. When it arrives mid-run the last ``step_finish`` is a non-terminal
+    ``tool-calls`` step, so the error event is the real terminal evidence.
+    """
+    last = None
+    for event in iter_json_events(path):
+        if event.get("type") in {"step_finish", "error"}:
+            last = event
+    if last is None or last.get("type") != "error":
+        return None
+    error = last.get("error")
+    return error if isinstance(error, dict) else None
+
+
+def _provider_limit(stdout_path: Path) -> tuple[HarnessOutcome, str] | None:
+    """Classify a provider quota/plan-limit error event, mirroring claude-cli.
+
+    Only the structured error event counts, never quoted tool output. A limit
+    that states a reset is a RATE_LIMIT (the window will lift); one that does
+    not is BUDGET_EXHAUSTED, so a runner does not spin retries against a plan
+    that will not refill on its own.
+    """
+    error = _trailing_error(stdout_path)
+    if error is None:
+        return None
+    kind = str(error.get("type") or error.get("name") or "")
+    data = error.get("data") if isinstance(error.get("data"), dict) else {}
+    message = str(error.get("message") or data.get("message") or "")
+    if "quota" not in kind.lower() and not _PLAN_LIMIT.search(message):
+        return None
+    detail = f"{kind}: {message}" if kind else message
+    if _STATED_RESET.search(message):
+        return HarnessOutcome.RATE_LIMIT, detail
+    return HarnessOutcome.BUDGET_EXHAUSTED, (
+        detail + "\nplan limit with no stated refill time; no automatic increase"
+    )
