@@ -30,6 +30,10 @@ def _isolate_somm_machine_state(tmp_path_factory, monkeypatch):
     # ~/.somm/global.sqlite. Tests that exercise mirroring set their own.
     monkeypatch.setenv("SOMM_GLOBAL_PATH", str(d / "global.sqlite"))
     monkeypatch.setenv("SOMM_CROSS_PROJECT", "0")
+    # A machine with a Somm ChatGPT seat has ~/.config/somm/chatgpt.json with
+    # the direct-use scope; without this the `chatgpt` pinned-only provider
+    # builds in every test that lists the seats.
+    monkeypatch.setenv("SOMM_CHATGPT_AUTH_FILE", str(d / "chatgpt.json"))
     # OpenRouter's ZDR evidence is fetched live under a strict boundary. No
     # test reaches the network: the fetch fails (no evidence) unless a test
     # supplies its own, and each test starts with an empty in-process memo.
