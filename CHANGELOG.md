@@ -42,6 +42,11 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
   `--live-ollama-model`), and doctor tests stub the shared Ollama health check.
   Tests no longer read the machine's ChatGPT credential.
 
+### Security
+- The dependency audit ignores PYSEC-2026-4403 through 4406 in `orjson`, which
+  reaches somm only through the optional `somm-langchain` extra. No fixed release
+  exists yet (3.13.0 is affected); the ignores go when one ships.
+
 ## [0.32.0] — 2026-12-08
 
 ### Added

@@ -52,10 +52,15 @@ jobs:
         run: >
           uv export --all-packages --all-extras --no-dev --no-emit-workspace
           --format requirements.txt --frozen --output-file requirements-audit.txt
+      # orjson (via somm-langchain -> langsmith) has no fixed release for
+      # PYSEC-2026-4403..4406; 3.13.0, the latest on 2026-12-10, is affected.
+      # Drop these ignores when a fixed orjson ships and the lock is bumped.
       - name: Audit Python dependencies (pip-audit)
         run: >
           uvx --from pip-audit pip-audit -r requirements-audit.txt
           --strict --no-deps --disable-pip
+          --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404
+          --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
       - name: Audit GitHub Actions (zizmor)
         run: >
           uvx --from zizmor zizmor .github/workflows
