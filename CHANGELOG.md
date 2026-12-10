@@ -7,6 +7,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.34.0] — 2026-12-10
+
 ### Added
 - `somm calls-export` and `somm_core.read.export_calls` print one JSON object
   per call, oldest first, for joining a ledger to an external scorer.
