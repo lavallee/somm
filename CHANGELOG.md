@@ -7,6 +7,41 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Added
+- Ledger schema 32: a covering partial index for the credit-refusal rollup. It
+  matches the `0032_credit_refusal_index.sql` already applied by development
+  builds, so ledgers migrated there stay compatible.
+- MiniMax quota windows keep the provider's reset times; an inactive weekly
+  window reports no reset rather than a stale one.
+- Cost rollups expose the recorded cost kind and basis, and accept exact call
+  exclusions that filter only the rollup read.
+- `somm-service admin refresh-intel --ollama-only` records installed Ollama
+  models with their native capabilities, and free-model advice reports them;
+  agents can cap observed Ollama model weights.
+- The call ledger records managed embedding placement and the requested Ollama
+  chat keep-alive.
+- Proxy calls carry caller-owned work identifiers (`X-Somm-Correlation-ID`) on
+  every wire; malformed identifiers are rejected before dispatch.
+- Service routing previews check adaptive route admission (privacy, budget,
+  provider configuration) before any dispatch.
+- Structured TypeSafe questions are metered without rewriting them, and typed
+  decisions correlate with their caller receipts.
+- Codex attempts are attributed to the matching native turn; OpenCode 2 launches
+  keep prompt bytes intact and record the served model, while explicit argv
+  launches stay compatible.
+
+### Changed
+- Quota snapshots open each ledger once, and quota advisories reuse the route
+  pacing reads. Fallback quotas are read only when the route reaches them.
+- PAYG burn windows (1, 7 and 30 days) share one read per provider and ledger,
+  and the plan scanner caches unchanged credit-refusal observations.
+- Rolling limits are described as local ledger usage estimates, not provider
+  counters. Quota enforcement no longer depends on advisory output.
+- Cache statistics distinguish missing cache usage from recorded misses.
+- Native Ollama smoke tests are opt-in (`--live-ollama-url`,
+  `--live-ollama-model`), and doctor tests stub the shared Ollama health check.
+  Tests no longer read the machine's ChatGPT credential.
+
 ## [0.32.0] — 2026-12-08
 
 ### Added
