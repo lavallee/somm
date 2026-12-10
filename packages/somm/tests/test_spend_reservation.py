@@ -1,18 +1,39 @@
-import multiprocessing
+import subprocess
+import sys
 import time
 
 import pytest
 from somm.spend_reservation import Charge, SpendDenied, SpendReservations
 
+# A separate interpreter, not multiprocessing: spawn would re-import this test
+# module by its rootdir-relative name, and fork is unsafe in a threaded runner.
+_WORKER = """
+import sys, time
+from pathlib import Path
+from somm.spend_reservation import Charge, SpendReservations
 
-def _worker(path, entered, release):
-    def transport(request_id, counterparty, maximum):
-        assert (request_id, counterparty, maximum) == ("a", "fixture", 80)
-        entered.set()
-        assert release.wait(15)
-        return Charge("synthetic-a", 30)
+path, entered, release = map(Path, sys.argv[1:4])
 
-    SpendReservations(path).dispatch("a", "fixture", 80, transport)
+def transport(request_id, counterparty, maximum):
+    assert (request_id, counterparty, maximum) == ("a", "fixture", 80)
+    entered.touch()
+    deadline = time.monotonic() + 15
+    while not release.exists():
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    return Charge("synthetic-a", 30)
+
+SpendReservations(path).dispatch("a", "fixture", 80, transport)
+"""
+
+
+def _wait_for(path, seconds=15):
+    deadline = time.monotonic() + seconds
+    while not path.exists():
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.01)
+    return True
 
 
 def _must_not_send(*args):
@@ -31,24 +52,25 @@ def ledger(tmp_path):
 
 
 def test_two_processes_reserve_before_dispatch(tmp_path, ledger):
-    context = multiprocessing.get_context("spawn")
-    entered, release = context.Event(), context.Event()
-    worker = context.Process(target=_worker, args=(tmp_path / "spend.sqlite", entered, release))
-    worker.start()
+    entered, release = tmp_path / "entered", tmp_path / "release"
+    worker = subprocess.Popen(
+        [sys.executable, "-c", _WORKER, str(tmp_path / "spend.sqlite"), str(entered), str(release)]
+    )
     try:
-        assert entered.wait(15)
+        assert _wait_for(entered)
         with pytest.raises(SpendDenied, match="pending"):
             ledger.dispatch("a", "fixture", 80, _must_not_send)
         with pytest.raises(SpendDenied, match="ceiling"):
             ledger.dispatch("b", "fixture", 70, _must_not_send)
         print("IN FLIGHT: duplicate a denied; distinct b denied (80 reserved + 70 > 100)")
     finally:
-        release.set()
-        worker.join(15)
-        if worker.is_alive():
-            worker.terminate()
-            worker.join()
-    assert worker.exitcode == 0
+        release.touch()
+        try:
+            worker.wait(15)
+        except subprocess.TimeoutExpired:
+            worker.kill()
+            worker.wait()
+    assert worker.returncode == 0
     receipt = ledger.dispatch("a", "fixture", 80, _must_not_send)
     assert receipt == Charge("synthetic-a", 30)
     released = ledger.dispatch("b", "fixture", 70, lambda *_: Charge("synthetic-b", 70))
