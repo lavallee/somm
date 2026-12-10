@@ -6,6 +6,7 @@ import inspect
 import threading
 from pathlib import Path
 
+import httpx
 import pytest
 from somm.client import SommLLM
 from somm.errors import SommTransientError
