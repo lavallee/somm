@@ -7,6 +7,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.33.0] — 2026-12-10
+
 ### Added
 - Ledger schema 32: a covering partial index for the credit-refusal rollup. It
   matches the `0032_credit_refusal_index.sql` already applied by development
