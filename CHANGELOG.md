@@ -7,6 +7,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.34.2] — 2026-12-12
+
+### Added
+- Zero-key offline `somm demo` CLI subcommand (`packages/somm/src/somm/cli/demo.py`) demonstrating multi-provider routing, fallback, and local SQLite telemetry without API keys, with unit tests (`tests/test_cli_demo.py`).
+- Comparison matrix in `README.md` and updated `llms.txt` covering `somm demo` and positioning vs. LiteLLM, OpenRouter, and LangChain.
+
 ## [0.34.1] — 2026-12-12
 
 ### Added
