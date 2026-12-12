@@ -7,6 +7,15 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.34.1] — 2026-12-12
+
+### Added
+- `llms.txt` at the repository root and modular documentation guides under `docs/` covering quickstart, routing, telemetry, budget/quota governance, and evaluation.
+- Runnable example scripts with automated smoke tests (`tests/test_examples.py`).
+
+### Changed
+- Distilled `README.md` into a concise entry point with a 60-second quickstart and links to modular docs.
+
 ## [0.34.0] — 2026-12-10
 
 ### Added
