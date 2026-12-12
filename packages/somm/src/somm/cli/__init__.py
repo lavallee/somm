@@ -1,6 +1,7 @@
 """somm CLI entry point — grouped subcommands.
 
 Commands:
+  somm demo            zero-key offline replay into a real SQLite ledger
   somm status          roll-up per (workload, provider, model)
   somm cache-advice    find low prefix-cache reuse opportunities
   somm bench           run latency/throughput probes through somm
@@ -45,6 +46,7 @@ from somm.cli import (
     boundary,
     calls,
     connect,
+    demo,
     doctor,
     evals,
     fleet,
@@ -118,6 +120,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # Registration order is the order `somm --help` lists the commands in.
     for group in (
+        demo,
         calls,
         workload,
         boundary,

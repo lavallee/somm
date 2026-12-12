@@ -44,9 +44,9 @@ uv add somm
 # + local web dashboard, HTTP proxy, and MCP server
 uv add somm somm-service somm-mcp
 
-# Standalone CLI or zero-install check
+# Standalone CLI or zero-install offline demo
 uv tool install somm
-uvx somm --version
+uvx somm demo
 
 # Optional shared-deployment Postgres driver / OpenTelemetry export
 pip install "somm[postgres]" "somm[otel]"
@@ -59,7 +59,17 @@ git clone https://github.com/lavallee/somm && cd somm
 uv sync --all-packages
 ```
 
-## Two-minute hello world
+## 60-second quickstart
+
+Verify the full ledger, routing, and fallback pipeline with **zero API keys and no Ollama**:
+
+```bash
+uvx somm demo              # 3 offline calls across 2 workloads (1 simulated 429 fallback)
+uvx somm demo --keep-db    # keep the SQLite ledger and print an inspect query
+uvx somm demo --json       # machine-readable rollup
+```
+
+Then wire it into Python:
 
 ```python
 import somm
@@ -81,13 +91,7 @@ somm generate "Reply with exactly: pong" --project my_app --workload ping --json
 somm serve --project my_app   # → dashboard at http://localhost:7878
 ```
 
-Want to verify the full ledger pipeline with **zero API keys and no Ollama**? Run the checked-in offline smoke example:
-
-```bash
-$ uv run python examples/offline_smoke.py
-text='pong' provider=stub model=stub-1
-ledger: workload=ping calls=1 ok=1 tokens_in=6 tokens_out=1
-```
+Or run the checked-in Python smoke script (`uv run python examples/offline_smoke.py`).
 
 ## Quickstart ladder
 
@@ -100,6 +104,15 @@ ledger: workload=ping calls=1 ok=1 tokens_in=6 tokens_out=1
 ## Why somm
 
 LLM-using Python projects accumulate multiple providers, inline retry/backoff loops, swallowed `UPSTREAM_ERROR` rows, unknown spend, and coding agents pitching models from training data rather than your real ledger. `somm` replaces all of those with one local substrate.
+
+### How somm compares
+
+| Tool | Sweet spot | Local ledger & ops footprint | Choose it instead when… |
+| --- | --- | --- | --- |
+| **somm** | Python apps across multiple projects needing telemetry, routing, boundaries, and online evals | Per-project SQLite + machine-wide decisions; core depends only on `httpx` | You want an embedded, self-hosted substrate with no gateway server or vendor account |
+| **LiteLLM** | Multi-team LLM gateway with 100+ providers, virtual keys, and RBAC | Central proxy (typically Postgres/Redis for full features) | You need a shared multi-tenant HTTP proxy, org-level access control, or 100+ provider adapters |
+| **`simonw/llm`** | Interactive CLI prompting, shell pipelines, and a broad plugin ecosystem | Local `logs.db` for CLI runs; not an app-level router/eval loop | You primarily prompt from the terminal, want its plugin ecosystem, or script quick shell pipes |
+| **Raw Provider SDKs** | Direct access to one vendor's newest APIs with zero abstraction | None — bring your own logging, retries, and cost tracking | You use a single provider, need day-zero beta features, and don't need cross-provider telemetry |
 
 ### What's NOT here
 
@@ -143,6 +156,7 @@ For Cursor, Windsurf, or manual MCP clients:
 ## CLI
 
 ```bash
+somm demo [--keep-db] [--db-path P] [--json]       # zero-key offline replay into SQLite
 somm status [--since N] [--global] [--json]        # rollup (per-project / cross-project)
 somm generate <prompt> [--workload W] [--json]     # one call through somm; exit 1 on failure
 somm compare <prompt> --models p/m,p/m [--json]    # side-by-side N-model comparison
