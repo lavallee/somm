@@ -1,30 +1,42 @@
 # somm examples
 
 Runnable examples showing common patterns for grafting somm into an existing
-Python project. All examples use synthetic workload names (`contact_extract`,
-`qa`, `medical_extract`) — swap in your own.
+Python project. All examples use synthetic workload names (`ping`,
+`contact_extract`, `qa`, `medical_extract`) — swap in your own.
 
 ## Setup
 
 ```bash
-uv add --editable .            # from your project root, pointing at the somm checkout
-# or
-pip install -e /path/to/somm
+# Add from PyPI:
+uv add somm
+# or: pip install somm
 ```
 
-Set an env var for the default provider chain — at minimum, point somm at
-a local ollama:
+### Zero-provider quick check (no API keys, no Ollama)
+
+```bash
+uv run python examples/offline_smoke.py
+```
+
+For the live-provider examples below, point somm at a local Ollama or enable
+any commercial provider via env vars:
 
 ```bash
 export SOMM_OLLAMA_URL=http://localhost:11434
 export SOMM_OLLAMA_MODEL=qwen3:8b
-# Optional commercial providers (all opt-in, sovereign-by-default):
+# Optional commercial providers (all opt-in):
 export OPENROUTER_API_KEY=...
 export ANTHROPIC_API_KEY=...
 export OPENAI_API_KEY=...
 ```
 
 ## Examples
+
+### `offline_smoke.py` — zero-provider end-to-end verification
+
+Runs a deterministic stub provider through `SommLLM`, writes a real row to a
+temporary SQLite ledger, and reads it back via `somm_core.read.rollup`.
+Exercised in CI by `tests/test_examples.py`.
 
 ### `drop_in_wrapper.py` — replace a project's existing LLM class
 
@@ -57,7 +69,7 @@ resp = create(model="openai/gpt-4o-mini", messages=[...], project="my_project")
 Shown: provider pinning via `provider/model` prefix, routed fallback,
 somm-native cost + latency on the response object.
 
-### `private_workload.py` — privacy_class=PRIVATE for sensitive data
+### `private_workload.py` — `privacy_class=PRIVATE` for sensitive data
 
 Use for any workload you don't want egressing to upstream providers
 (PII, PHI, private comms). The router enforces the gate; shadow-eval
@@ -78,37 +90,3 @@ Stand up the dashboard:
 somm serve --project my_project
 # open http://localhost:7878
 ```
-
-Refresh model pricing:
-
-```bash
-somm-serve admin refresh-intel --project my_project
-somm-serve admin list-intel --provider openrouter
-```
-
-Compare two models on a single prompt:
-
-```bash
-somm compare "Summarize this article in one sentence" \
-  --models minimax/MiniMax-M3,openai/gpt-4o-mini \
-  --project my_project
-```
-
-## Next step
-
-When you're happy with the drop-in, configure shadow-eval to start
-building a quality dataset:
-
-```python
-llm.enable_shadow(
-    workload="contact_extract",
-    gold_provider="anthropic",       # or ollama for sovereignty
-    gold_model="claude-haiku-4-5-20251001",
-    sample_rate=0.02,                # 2% of calls get re-run
-    budget_usd_daily=0.50,
-)
-```
-
-The agent worker will pick up shadow-graded data within a week and start
-emitting recommendations (`switch_model`, `new_model_landed`,
-`chronic_cooldown`). See them at `localhost:7878` or via `somm doctor`.
