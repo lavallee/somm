@@ -1,0 +1,128 @@
+# somm
+
+> Self-hosted Python library, CLI, and MCP server that records every LLM call in a local SQLite ledger (tokens, latency, cost basis, outcome, data boundary) and remembers model decisions across projects. Works offline with Ollama; no cloud account, no phone-home.
+
+## Install
+
+Requires Python 3.12+. The core library (`somm` + `somm-core`) depends only on `httpx`.
+
+```bash
+# Add to a Python project
+uv add somm
+# or: pip install somm
+
+# Full stack (+ local web dashboard/proxy + MCP server)
+uv add somm somm-service somm-mcp
+
+# Standalone CLI / zero-install
+uv tool install somm
+uvx somm --version
+```
+
+## Core Python API
+
+```python
+import somm
+
+llm = somm.llm(project="my_app")
+
+# Standard call (records to ./.somm/calls.sqlite)
+result = llm.generate(
+    prompt="Reply with exactly: pong",
+    workload="ping",
+    raise_on_failure=True,
+)
+print(result.text, result.provider, result.model, result.call_id)
+
+# Structured JSON (Pydantic model, JSON Schema dict, or callable)
+value, result = llm.generate_structured(
+    "Extract wine and vintage...",
+    schema=WineNote,
+    workload="wine_extract",
+    timeout=60,
+)
+
+# Streaming (strings or typed events via events=True)
+for chunk in llm.stream("Tell me a story", workload="narrate"):
+    print(chunk, end="", flush=True)
+
+# Embeddings (Ollama) and Decisions (label + probability)
+vec = llm.embed("search text", workload="search_index")
+dec = llm.decide(ticket, ask="Which team?", labels=["billing", "auth", "other"], workload="triage")
+
+# Native async equivalents: agenerate, agenerate_structured, astream, aembed
+# Drop-in shims for legacy wrappers / raw OpenAI SDK:
+from somm.compat import GenericLLMCompat, openai_chat_completions
+
+# Read telemetry without writing SQL:
+from somm_core import read
+rows = read.rollup(".somm/calls.sqlite", project="my_app", by=("workload",), since_days=7)
+```
+
+## Core CLI
+
+`--project` goes before or after any subcommand (defaults to `$SOMM_PROJECT`, then current directory).
+Exit codes: `0` success, `1` runtime failure / missing prerequisite, `2` bad usage or missing object. With `--json`, errors emit `{"ok": false, "error": {...}}` on stderr.
+
+```bash
+somm status --project my_app --since 7 --json
+somm generate "Reply: pong" --project my_app --workload ping --json
+somm compare "Summarize this" --models minimax/MiniMax-M3,openai/gpt-6-luna --json
+somm frontier --workload claim_extract --json
+somm doctor --global
+somm plans --catalog
+somm boundary routes | audit | set <workload> <tier>
+somm loop run | install | status
+somm inbox list | apply | dismiss
+somm serve --project my_app                 # web admin + HTTP read API + proxy on :7878
+somm mcp install && somm skill install      # connect Claude Code / Codex
+```
+
+## MCP Setup
+
+`somm-mcp` exposes 14 stdio tools (`somm_stats`, `somm_search_calls`, `somm_recommend`, `somm_inbox`, `somm_apply_recommendation`, `somm_dismiss_recommendation`, `somm_register_workload`, `somm_register_prompt`, `somm_compare`, `somm_replay`, `somm_eval_promote_call`, `somm_advise`, `somm_record_decision`, `somm_search_decisions`).
+
+```bash
+somm mcp install      # registers in Claude Code / Codex
+somm skill install    # symlinks somm-skill into harness skills dir
+```
+
+For Cursor, Windsurf, or manual MCP config:
+
+```json
+{
+  "command": "somm-mcp",
+  "env": { "SOMM_PROJECT": "my_app" }
+}
+```
+
+## Agent Pitfalls
+
+- **A pin is a pin:** Passing `provider=` or `model=` never silently falls back to another model; pass `allow_fallback=True` (or `SOMM_PINNED_FALLBACK=1`) only when fallback is acceptable.
+- **Privacy & data boundaries:** `privacy_class=PRIVATE` workloads are restricted to `local` routes and excluded from shadow eval; `enable_shadow()` raises `SommPrivacyViolation`.
+- **Cost provenance:** `cost_usd == 0.0` with `cost_basis == "unknown"` means unpriced, not free — check `somm_core.cost.cost_is_known` rather than `cost_usd == 0`.
+- **Async:** Use `agenerate` / `agenerate_structured` / `astream` / `aembed`; do not wrap sync methods in `asyncio.to_thread`.
+- **Reading telemetry:** Use `somm_core.read` instead of ad-hoc SQL queries against `.somm/calls.sqlite`.
+
+## Docs
+
+- [README.md](README.md): Pitch, non-goals, install, quickstart ladder, and overview.
+- [docs/api-guide.md](docs/api-guide.md): `generate_structured`, typed `SommError` hierarchy, timeouts/retries, provider capability matrix, streaming, async, and hooks.
+- [docs/configuration.md](docs/configuration.md): Environment variables, PAYG vs metered `plans.toml`, key profiles, and CLI seats.
+- [docs/service-and-proxy.md](docs/service-and-proxy.md): `somm serve` HTTP read API, Anthropic/OpenAI-compatible proxy routes, and OTLP ingest/export.
+- [docs/cli.md](docs/cli.md): Full CLI contract, `--json` support, and exit codes.
+- [docs/data-boundary.md](docs/data-boundary.md): Route tiers (`local < zdr < subscribed < unvetted`) and per-workload boundaries.
+- [docs/tool-calling.md](docs/tool-calling.md): Neutral tool schema and per-provider adapters.
+- [docs/multimodal.md](docs/multimodal.md): Image prompts and capability-aware routing.
+- [docs/decisions.md](docs/decisions.md): `decide()` / `decide_many()`, calibration, and economics.
+- [docs/agent-harnesses.md](docs/agent-harnesses.md): Unified one-attempt API for Claude Code, Codex, OpenCode, and Pi.
+- [docs/intelligence-loop.md](docs/intelligence-loop.md): Model-intel, shadow-eval, and recommendation workers (`somm loop`).
+- [docs/read-api.md](docs/read-api.md): `somm_core.read` and `vocabulary()` stability contract.
+- [docs/ledgers.md](docs/ledgers.md): Fleet registry, `somm ledgers`, `somm fleet status`, and mirror sync.
+- [docs/adaptive-routing.md](docs/adaptive-routing.md): `somm/auto` and subscription conservation.
+- [docs/spend-reservations.md](docs/spend-reservations.md): Concurrent spend reservation protocol.
+- [docs/otel.md](docs/otel.md): OpenTelemetry span export and OTLP ingest.
+- [docs/plugins.md](docs/plugins.md): Hook phases and provider entry points.
+- [docs/BLUEPRINT.md](docs/BLUEPRINT.md): System design and data model.
+- [docs/errors/](docs/errors/): Per-code `SOMM_*` error reference.
+- [examples/README.md](examples/README.md): Runnable examples (`offline_smoke.py`, `drop_in_wrapper.py`, `openai_swap_in.py`, `private_workload.py`).
