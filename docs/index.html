@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="light dark">
 <title>somm · the meter and the memory for your model calls</title>
 <meta name="description" content="somm is a self-hosted Python library that records every model call your projects make in a SQLite file you own, and remembers which model you chose for which job, across all your projects.">
 <meta property="og:title" content="somm · the meter and the memory for your model calls">
@@ -16,141 +16,135 @@
 <meta name="twitter:description" content="Record every LLM call in a SQLite file you own. Remember model decisions across projects. Self-hosted, MIT, works offline with Ollama.">
 <link rel="canonical" href="https://lavallee.github.io/somm/">
 <link rel="alternate" type="text/markdown" href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" title="somm LLM documentation">
-<link rel="stylesheet" href="style.css">
+<link rel="icon" type="image/svg+xml" href="lyra-forge-favicon.svg">
+<link rel="stylesheet" href="admiralty-oss.css">
 <style>
-  .hero { padding: var(--sp-7) 0 var(--sp-7); }
-  .cmd-bar {
-    display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
-    background: var(--bg-code); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 8px 10px 8px 14px; margin: var(--sp-5) 0 var(--sp-4); flex-wrap: wrap;
+  .adm-brand-mark { width: 24px; height: 24px; border-radius: 5px; flex-shrink: 0; }
+  .cmd-pills {
+    display: inline-flex; gap: 3px; background: var(--watch); padding: 2px;
+    border-radius: var(--radius); border: 1px solid var(--rule-d); flex-shrink: 0;
   }
-  .cmd-bar-left { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; flex: 1 1 280px; }
-  .cmd-pills { display: inline-flex; gap: 4px; background: var(--bg); padding: 3px; border-radius: var(--radius); border: 1px solid var(--border); }
   .cmd-pill {
-    font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-muted);
-    background: transparent; border: none; padding: 4px 8px; border-radius: 3px; cursor: pointer;
-    transition: background var(--motion), color var(--motion);
+    font: 500 11.5px/1.2 var(--data); color: var(--mist); background: transparent;
+    border: 1px solid transparent; padding: 3px 8px; border-radius: 3px; cursor: pointer;
   }
-  .cmd-pill:hover { color: var(--fg); }
-  .cmd-pill[aria-pressed="true"] { background: var(--bg-code); color: var(--accent); font-weight: 600; }
-  .cmd-text {
-    font-family: var(--font-mono); font-size: var(--text-sm); color: var(--fg);
-    white-space: nowrap; overflow-x: auto; user-select: all;
+  .cmd-pill:hover { color: var(--white); }
+  .cmd-pill[aria-pressed="true"] {
+    background: var(--night); color: var(--magenta-d); border-color: var(--rule-d);
   }
-  .cmd-text .prompt { color: var(--syn-prompt); user-select: none; margin-right: 6px; }
-  .copy-btn {
-    font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg);
-    background: var(--bg-alt); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 6px 12px; cursor: pointer; white-space: nowrap;
-    transition: border-color var(--motion), color var(--motion), background var(--motion);
-  }
-  .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
-  .copy-btn[data-copied="true"] { border-color: var(--accent-2); color: var(--accent-2); }
+  .adm-copy-btn[data-copied="true"] { border-color: var(--stbd); color: var(--stbd); }
+  .adm-panel-meta { font: 500 12px/1.2 var(--data); color: var(--sounding); }
+  .adm-panel-body pre { max-height: 320px; overflow-y: auto; }
+  .adm-panel-body pre[hidden] { display: none; }
+  .tok-ok { color: var(--stbd); }
+  .tok-dim { color: var(--sounding); }
+  .tok-hi { color: var(--magenta-d); }
+  .tok-c { color: var(--sounding); }
+  .tok-kw { color: var(--magenta-d); }
+  .tok-str { color: var(--shallows); }
 
-  .term-card {
-    border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-code);
-    margin: var(--sp-4) 0 0; overflow: hidden;
+  .adm-subhead {
+    font: 400 26px/1.2 var(--display);
+    margin: 32px 0 10px;
   }
-  .term-head {
-    display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
-    padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--bg-alt); flex-wrap: wrap;
+  .adm-label {
+    display: inline-block;
+    font: 500 11.5px/1.3 var(--data);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin: 12px 0 8px;
   }
-  .term-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
-  .term-tab {
-    font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-muted);
-    background: transparent; border: 1px solid transparent; border-radius: var(--radius);
-    padding: 5px 10px; cursor: pointer; transition: color var(--motion), border-color var(--motion), background var(--motion);
-  }
-  .term-tab:hover { color: var(--fg); }
-  .term-tab[aria-selected="true"] {
-    color: var(--fg); background: var(--bg-code); border-color: var(--border); font-weight: 600;
-  }
-  .term-meta { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-dim); }
-  .term-panel {
-    margin: 0; padding: var(--sp-4) var(--sp-5); font-family: var(--font-mono);
-    font-size: 12.5px; line-height: 1.5; overflow-x: auto; max-height: 310px; overflow-y: auto;
-    color: var(--fg); background: var(--bg-code);
-  }
-  .term-panel[hidden] { display: none; }
-  .term-panel .ok { color: var(--accent-2); }
-  .term-panel .dim { color: var(--fg-dim); }
-  .term-panel .hi { color: var(--accent); }
+  .adm-stack { display: grid; gap: 16px; margin-top: 20px; }
+  .adm-list { margin: 0; padding-left: 18px; color: var(--muted); }
+  .adm-list li + li { margin-top: 8px; }
+  .adm-list strong { color: var(--ink); }
 
-  .cmp-wrap { overflow-x: auto; margin: var(--sp-5) 0 0; border: 1px solid var(--border); border-radius: var(--radius); }
-  table.cmp-tbl { width: 100%; border-collapse: collapse; font-size: var(--text-sm); min-width: 640px; }
-  table.cmp-tbl th, table.cmp-tbl td {
-    text-align: left; padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border); vertical-align: top;
+  /* Inline loop diagram styled with Admiralty tokens */
+  .loop-figure { margin: 24px 0 28px; }
+  .loop-figure svg { width: 100%; max-width: 460px; height: auto; margin: 0 auto; }
+  .loop-figure figcaption {
+    margin-top: 12px; font-size: 14px; color: var(--muted); text-align: center;
   }
-  table.cmp-tbl thead th {
-    font-family: var(--font-mono); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.06em;
-    color: var(--fg-dim); background: var(--bg-code); font-weight: 600;
+  .loop-figure .e { fill: none; stroke: var(--accent); stroke-width: 1.75; }
+  .loop-figure .head { fill: var(--accent); }
+  .loop-figure .n rect,
+  .loop-figure .n circle {
+    fill: var(--surface); stroke: var(--rule); stroke-width: 1.5;
+    transition: stroke var(--dur);
   }
-  table.cmp-tbl tbody th { font-family: var(--font-mono); color: var(--fg); font-weight: 600; white-space: nowrap; }
-  table.cmp-tbl tbody td { color: var(--fg-muted); line-height: 1.5; }
-  table.cmp-tbl tbody tr:last-child th, table.cmp-tbl tbody tr:last-child td { border-bottom: none; }
-  table.cmp-tbl tbody tr.is-self { background: color-mix(in srgb, var(--accent) 6%, transparent); }
-  table.cmp-tbl tbody tr.is-self th { color: var(--accent); }
+  .loop-figure .n.core circle {
+    fill: var(--surface-tint); stroke: var(--accent); stroke-width: 1.75;
+  }
+  .loop-figure a:hover .n rect,
+  .loop-figure a:hover .n circle { stroke: var(--accent); }
+  .loop-figure .t { font: 600 13px/1.2 var(--text); fill: var(--ink); }
+  .loop-figure .s { font: 400 11px/1.2 var(--data); fill: var(--muted); }
+
+  .adm-footer-links {
+    display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13.5px;
+  }
+  .adm-footer-links a { color: var(--mist); text-decoration: none; }
+  .adm-footer-links a:hover { color: var(--white); text-decoration: underline; }
+  .adm-footer-meta a { color: var(--mist); text-decoration: none; }
+  .adm-footer-meta a:hover { color: var(--white); text-decoration: underline; }
 </style>
 </head>
 <body>
 
-<header class="site">
-  <div class="wrap">
-    <a class="logo" href="./">
-      <span class="mark">somm</span>
-      <span class="mark-sub">/ v0.34.2 beta</span>
-    </a>
-    <nav>
-      <a href="#compare">compare</a>
-      <a href="components.html">components</a>
-      <a href="glossary.html">glossary</a>
-      <a href="why.html">why</a>
-      <a href="#install">install</a>
-      <a href="errors/" aria-label="Error codes">errors</a>
-      <a class="gh" href="https://github.com/lavallee/somm" rel="noopener">GitHub</a>
-    </nav>
-  </div>
-</header>
+<div class="adm-hero-band">
+  <div class="adm-wrap">
+    <header class="adm-nav">
+      <a class="adm-brand" href="./">
+        <img class="adm-brand-mark" src="lyra-forge-favicon.svg" alt="" width="24" height="24" aria-hidden="true">
+        <span class="adm-brand-name">somm</span>
+        <span class="adm-ver">v0.34.2 beta</span>
+      </a>
+      <nav class="adm-nav-links" aria-label="Primary navigation">
+        <a href="#compare">Compare</a>
+        <a href="components.html">Components</a>
+        <a href="glossary.html">Glossary</a>
+        <a href="why.html">Why</a>
+        <a href="#install">Install</a>
+        <a href="errors/" aria-label="Error codes">Errors</a>
+        <a href="https://github.com/lavallee/somm" rel="noopener">GitHub</a>
+        <button type="button" class="adm-theme-btn" id="theme-toggle" aria-label="Toggle Day and Night Watch theme">Night Watch</button>
+      </nav>
+    </header>
 
-<main>
-  <section class="hero">
-    <div class="wrap">
+    <section class="adm-hero" aria-label="Introduction">
+      <p class="adm-eyebrow">Lyra Forge OSS · Local LLM Ledger &amp; Decision Memory</p>
       <h1>The meter and the memory for your model calls.</h1>
-      <p class="lede">
-        somm is a Python library that records every call your projects make
-        to a language model in a SQLite file on your own machine, and
-        remembers which model you chose for which job, so the next project
-        starts from what the last one learned.
-      </p>
-      <p class="section-lede">
-        Self-hosted and MIT-licensed. No account, no hosted service, nothing
-        sent to the somm project. It works offline with only
-        <a href="https://ollama.com" rel="noopener">Ollama</a> running.
-        Built for one developer with many projects.
+      <p class="adm-lede">
+        somm is a self-hosted, MIT-licensed Python library that records every model call in a SQLite file on your machine and remembers which model you chose for which job across projects. No account, no hosted service — works offline with only <a href="https://ollama.com" rel="noopener">Ollama</a>.
       </p>
 
-      <div class="cmd-bar" aria-label="Quick install and demo command">
-        <div class="cmd-bar-left">
+      <div class="adm-cta-row">
+        <div class="adm-cmdbar" role="region" aria-label="Quick install and demo command">
           <div class="cmd-pills" role="group" aria-label="Command mode">
             <button type="button" class="cmd-pill" data-cmd="uvx somm demo" aria-pressed="true">try</button>
             <button type="button" class="cmd-pill" data-cmd="uv add somm" aria-pressed="false">install</button>
           </div>
-          <span class="cmd-text"><span class="prompt">$</span><span id="hero-cmd">uvx somm demo</span></span>
+          <code><span class="adm-prompt" aria-hidden="true">$ </span><span id="hero-cmd">uvx somm demo</span></code>
+          <button type="button" class="adm-copy-btn" id="hero-copy">Copy</button>
         </div>
-        <button type="button" class="copy-btn" id="hero-copy">Copy</button>
+        <a class="adm-btn-primary" href="#install">Quickstart in Python</a>
+        <a class="adm-btn-ghost" href="components.html">Components</a>
+        <a class="adm-btn-ghost" href="why.html">Why build this?</a>
       </div>
 
-      <div class="term-card" aria-label="Interactive offline demo output">
-        <div class="term-head">
-          <div class="term-tabs" role="tablist" aria-label="Demo output views">
-            <button type="button" class="term-tab" role="tab" id="tab-demo" aria-controls="panel-demo" aria-selected="true">somm demo</button>
-            <button type="button" class="term-tab" role="tab" id="tab-json" aria-controls="panel-json" aria-selected="false">somm demo --json</button>
-            <button type="button" class="term-tab" role="tab" id="tab-sql" aria-controls="panel-sql" aria-selected="false">sqlite3 ledger inspect</button>
+      <div class="adm-panel" aria-label="Interactive offline demo output">
+        <div class="adm-panel-bar">
+          <div class="adm-tabs" role="tablist" aria-label="Demo output views">
+            <button type="button" class="adm-tab" role="tab" id="tab-demo" aria-controls="panel-demo" aria-selected="true">somm demo</button>
+            <button type="button" class="adm-tab" role="tab" id="tab-json" aria-controls="panel-json" aria-selected="false">somm demo --json</button>
+            <button type="button" class="adm-tab" role="tab" id="tab-sql" aria-controls="panel-sql" aria-selected="false">sqlite3 ledger inspect</button>
           </div>
-          <span class="term-meta">real output · 0 API keys · v0.34.2</span>
+          <span class="adm-panel-meta">real output · 0 API keys · v0.34.2</span>
         </div>
 
-<pre class="term-panel" role="tabpanel" id="panel-demo" aria-labelledby="tab-demo"><span class="dim">$</span> <span class="hi">uvx somm demo</span>
+        <div class="adm-panel-body">
+<pre role="tabpanel" id="panel-demo" aria-labelledby="tab-demo"><span class="tok-dim">$</span> <span class="tok-hi">uvx somm demo</span>
 somm demo — offline replay (0 API keys, 176ms)
 ledger: /tmp/somm-demo-e4cgt7mb/calls.sqlite (ephemeral (pass --keep-db or --db-path to inspect))
 
@@ -158,9 +152,9 @@ workload     provider        model             rows   ok fail  tok_in tok_out  a
 summarize    demo-fallback   demo-reliable-1      1    1    0      96      28      44
 triage       demo-fast       demo-fast-1          2    2    0      80      27      17
 
-<span class="ok">summary: status=ok calls=3 ledger_rows=3 ok=3 fallbacks=1 tokens=176in/55out cost=$0.0006</span></pre>
+<span class="tok-ok">summary: status=ok calls=3 ledger_rows=3 ok=3 fallbacks=1 tokens=176in/55out cost=$0.0006</span></pre>
 
-<pre class="term-panel" role="tabpanel" id="panel-json" aria-labelledby="tab-json" hidden><span class="dim">$</span> <span class="hi">uvx somm demo --json</span>
+<pre role="tabpanel" id="panel-json" aria-labelledby="tab-json" hidden><span class="tok-dim">$</span> <span class="tok-hi">uvx somm demo --json</span>
 {
   "ok": true,
   "offline": true,
@@ -200,91 +194,79 @@ triage       demo-fast       demo-fast-1          2    2    0      80      27   
   }
 }</pre>
 
-<pre class="term-panel" role="tabpanel" id="panel-sql" aria-labelledby="tab-sql" hidden><span class="dim">$</span> <span class="hi">uvx somm demo --keep-db --db-path /tmp/demo.sqlite</span>
-<span class="dim">$</span> <span class="hi">sqlite3 -header -column /tmp/demo.sqlite "SELECT w.name AS workload, c.provider, c.model, c.outcome, c.tokens_in, c.tokens_out, c.latency_ms FROM calls c LEFT JOIN workloads w ON w.id = c.workload_id;"</span>
+<pre role="tabpanel" id="panel-sql" aria-labelledby="tab-sql" hidden><span class="tok-dim">$</span> <span class="tok-hi">uvx somm demo --keep-db --db-path /tmp/demo.sqlite</span>
+<span class="tok-dim">$</span> <span class="tok-hi">sqlite3 -header -column /tmp/demo.sqlite "SELECT w.name AS workload, c.provider, c.model, c.outcome, c.tokens_in, c.tokens_out, c.latency_ms FROM calls c LEFT JOIN workloads w ON w.id = c.workload_id;"</span>
 workload    provider         model      outcome tokens_in tokens_out latency_ms
 --------- ------------- --------------- ------- --------- ---------- ----------
 triage    demo-fast     demo-fast-1     ok             42         14         18
 triage    demo-fast     demo-fast-1     ok             38         13         16
 summarize demo-fallback demo-reliable-1 ok             96         28         44</pre>
+        </div>
       </div>
+    </section>
+  </div>
+</div>
 
-      <div class="hero-cta">
-        <a class="btn" href="#install">Quickstart in Python</a>
-        <a class="btn btn-ghost" href="components.html">See the components</a>
-        <a class="btn btn-ghost" href="why.html">Why build this?</a>
-      </div>
-    </div>
-  </section>
-
-  <section id="idea" class="section">
-    <div class="wrap">
+<main class="adm-main">
+  <section id="idea" class="adm-section">
+    <div class="adm-wrap">
       <h2>The idea</h2>
-      <div class="two-col">
-        <div>
+      <p class="adm-section-lead">
+        Built for one developer with many projects: every model call lands in a local SQLite ledger, and every model decision stays searchable across your machine.
+      </p>
+
+      <ul class="adm-rows">
+        <li class="adm-row">
           <h3>The meter</h3>
           <p>
             Every call writes one row to the
-            <a class="term" href="glossary.html#ledger">ledger</a>, a SQLite
-            file in your project: which
-            <a class="term" href="glossary.html#workload">workload</a> asked,
-            which provider and model answered, the tokens, the latency, the
-            cost and how that cost was worked out, the outcome, and how far
-            the data travelled. Failures get a row too. You can read it with
-            plain SQL.
+            <a href="glossary.html#ledger">ledger</a>, a SQLite file in your project: which
+            <a href="glossary.html#workload">workload</a> asked, which provider and model answered, the tokens, the latency, the cost and how that cost was worked out, the outcome, and how far the data travelled. Failures get a row too. You can read it with plain SQL.
           </p>
-        </div>
-        <div>
+        </li>
+        <li class="adm-row">
           <h3>The memory</h3>
           <p>
-            Rows alone are a log. somm turns them into memory three ways: a
-            sample of real calls is graded against a stronger model
-            (<a class="term" href="glossary.html#shadow-evaluation">shadow evaluation</a>);
-            rules turn the grades into
-            <a class="term" href="glossary.html#recommendation">recommendations</a>
-            you apply or dismiss; and each model choice you make is kept, with
-            its reason, in a machine-wide store that every project and your
-            coding agent can search.
+            Rows alone are a log. somm turns them into memory three ways: a sample of real calls is graded against a stronger model
+            (<a href="glossary.html#shadow-evaluation">shadow evaluation</a>); rules turn the grades into
+            <a href="glossary.html#recommendation">recommendations</a> you apply or dismiss; and each model choice you make is kept, with its reason, in a machine-wide store that every project and your coding agent can search.
           </p>
+        </li>
+      </ul>
+
+      <h3 class="adm-subhead">Pick once, remember everywhere</h3>
+      <p class="adm-section-lead">
+        Your coding agent talks to somm through its <a href="glossary.html#mcp">MCP server</a>. In one project you ask which model to use and record why you chose it; weeks later, in another project, the agent finds that <a href="glossary.html#decision">decision</a> before it suggests anything.
+      </p>
+      <span class="adm-label">Illustration, not a recorded session</span>
+      <div class="adm-panel">
+        <div class="adm-panel-body">
+<pre><span class="tok-c"># project A, week 1, in your coding agent</span>
+you   &gt; which local model for pulling dates out of emails?
+agent → somm_advise(question=...)          <span class="tok-c"># ranks candidates: model intel + your history</span>
+you   &gt; qwen3:14b. gemma kept missing dates in long threads.
+agent → somm_record_decision(...)          <span class="tok-c"># stored with the reason, machine-wide</span>
+
+<span class="tok-c"># project B, week 3</span>
+agent → somm_search_decisions(question="date extraction")
+        <span class="tok-c"># 1 prior decision: qwen3:14b, from project A, with the reason</span></pre>
         </div>
       </div>
 
-      <h3 class="sub">Pick once, remember everywhere</h3>
-      <p>
-        The demonstration of the memory. Your coding agent talks to somm
-        through its <a class="term" href="glossary.html#mcp">MCP server</a>.
-        In one project you ask which model to use and record why you chose
-        it; weeks later, in another project, the agent finds that
-        <a class="term" href="glossary.html#decision">decision</a> before it
-        suggests anything.
-      </p>
-      <span class="label">Illustration, not a recorded session</span>
-<pre class="code"><span class="c"># project A, week 1, in your coding agent</span>
-you   &gt; which local model for pulling dates out of emails?
-agent → somm_advise(question=...)          <span class="c"># ranks candidates: model intel + your history</span>
-you   &gt; qwen3:14b. gemma kept missing dates in long threads.
-agent → somm_record_decision(...)          <span class="c"># stored with the reason, machine-wide</span>
-
-<span class="c"># project B, week 3</span>
-agent → somm_search_decisions(question="date extraction")
-        <span class="c"># 1 prior decision: qwen3:14b, from project A, with the reason</span></pre>
-      <p>
-        The three tools are real (<code>packages/somm-mcp</code>); the
-        conversation above is an example of their use. How often this
-        actually happens is the number somm is judged by, and it is
-        <a href="#status">not measured yet</a>.
-      </p>
+      <aside class="adm-source">
+        <strong>Evidence note:</strong> The three tools are real (<code>packages/somm-mcp</code>); the conversation above is an example of their use. How often cross-project recall actually happens is the number somm is judged by, and it is <a href="#status">not measured yet</a>.
+      </aside>
     </div>
   </section>
 
-  <section id="loop" class="section">
-    <div class="wrap">
+  <section id="loop" class="adm-section">
+    <div class="adm-wrap">
       <h2>The loop</h2>
-      <p class="section-lede">
-        Five steps, each reading and writing the same ledger. Select a step
-        to read about the part of somm that does it.
+      <p class="adm-section-lead">
+        Five steps, each reading and writing the same ledger. Select a step in the diagram to read about the part of somm that does it.
       </p>
-      <figure class="diagram loop">
+
+      <figure class="loop-figure">
         <svg viewBox="0 0 440 410" role="img" aria-labelledby="loop-title loop-desc" xmlns="http://www.w3.org/2000/svg">
           <title id="loop-title">The somm loop</title>
           <desc id="loop-desc">Five steps in a ring around the ledger: record every call, grade a sample of calls against a stronger model, recommend a change, apply it, and remember the decision so the next project starts from it.</desc>
@@ -297,121 +279,172 @@ agent → somm_search_decisions(question="date extraction")
           <a href="glossary.html#ledger"><g class="n core"><circle cx="220" cy="228" r="60"/>
             <text class="t" x="220" y="224" text-anchor="middle">the ledger</text>
             <text class="s" x="220" y="242" text-anchor="middle">SQLite you own</text></g></a>
-          <a href="glossary.html#call"><g class="n"><rect x="152.0" y="53.0" width="136" height="50" rx="6"/>
+          <a href="glossary.html#call"><g class="n"><rect x="152.0" y="53.0" width="136" height="50" rx="4"/>
             <text class="t" x="220.0" y="75.0" text-anchor="middle">Record</text>
             <text class="s" x="220.0" y="93.0" text-anchor="middle">one row per call</text></g></a>
-          <a href="components.html#shadow"><g class="n"><rect x="294.7" y="156.6" width="136" height="50" rx="6"/>
+          <a href="components.html#shadow"><g class="n"><rect x="294.7" y="156.6" width="136" height="50" rx="4"/>
             <text class="t" x="362.7" y="178.6" text-anchor="middle">Grade</text>
             <text class="s" x="362.7" y="196.6" text-anchor="middle">shadow evaluation</text></g></a>
-          <a href="components.html#inbox"><g class="n"><rect x="240.2" y="324.4" width="136" height="50" rx="6"/>
+          <a href="components.html#inbox"><g class="n"><rect x="240.2" y="324.4" width="136" height="50" rx="4"/>
             <text class="t" x="308.2" y="346.4" text-anchor="middle">Recommend</text>
             <text class="s" x="308.2" y="364.4" text-anchor="middle">rules fill the inbox</text></g></a>
-          <a href="components.html#inbox"><g class="n"><rect x="63.8" y="324.4" width="136" height="50" rx="6"/>
+          <a href="components.html#inbox"><g class="n"><rect x="63.8" y="324.4" width="136" height="50" rx="4"/>
             <text class="t" x="131.8" y="346.4" text-anchor="middle">Apply</text>
             <text class="s" x="131.8" y="364.4" text-anchor="middle">you, or your agent</text></g></a>
-          <a href="components.html#sommelier"><g class="n"><rect x="9.3" y="156.6" width="136" height="50" rx="6"/>
+          <a href="components.html#sommelier"><g class="n"><rect x="9.3" y="156.6" width="136" height="50" rx="4"/>
             <text class="t" x="77.3" y="178.6" text-anchor="middle">Remember</text>
             <text class="s" x="77.3" y="196.6" text-anchor="middle">decisions, all projects</text></g></a>
         </svg>
         <figcaption>Record &#8594; grade &#8594; recommend &#8594; apply &#8594; remember, then the next call starts from what was remembered.</figcaption>
       </figure>
-      <ul class="plain">
-        <li><strong>Record.</strong> The client writes one row per call, including failures.</li>
-        <li><strong>Grade.</strong> For workloads you opt in, a background worker re-runs a sample on a <a class="term" href="glossary.html#gold-model">gold model</a> and scores the match.</li>
-        <li><strong>Recommend.</strong> Rules read grades, costs and failures and write proposals, each with its evidence, to the <a class="term" href="glossary.html#inbox">inbox</a>.</li>
-        <li><strong>Apply.</strong> You, or your coding agent, apply or dismiss each one. The only change somm makes by itself is raising a <code>max_tokens</code> floor, and only for a workload that opts in.</li>
-        <li><strong>Remember.</strong> An applied change, or a choice made in conversation, is stored as a decision every project can recall.</li>
+
+      <ul class="adm-rows">
+        <li class="adm-row">
+          <h3>Record</h3>
+          <p>The client writes one row per call, including failures.</p>
+        </li>
+        <li class="adm-row">
+          <h3>Grade</h3>
+          <p>For workloads you opt in, a background worker re-runs a sample on a <a href="glossary.html#gold-model">gold model</a> and scores the match.</p>
+        </li>
+        <li class="adm-row">
+          <h3>Recommend</h3>
+          <p>Rules read grades, costs and failures and write proposals, each with its evidence, to the <a href="glossary.html#inbox">inbox</a>.</p>
+        </li>
+        <li class="adm-row">
+          <h3>Apply</h3>
+          <p>You, or your coding agent, apply or dismiss each one. The only change somm makes by itself is raising a <code>max_tokens</code> floor, and only for a workload that opts in.</p>
+        </li>
+        <li class="adm-row">
+          <h3>Remember</h3>
+          <p>An applied change, or a choice made in conversation, is stored as a decision every project can recall.</p>
+        </li>
       </ul>
     </div>
   </section>
 
-  <section id="components" class="section section-alt">
-    <div class="wrap">
+  <section id="components" class="adm-section">
+    <div class="adm-wrap">
       <h2>The components</h2>
-      <p class="section-lede">
-        One sentence each. The <a href="components.html">components page</a>
-        tells the problem each one solves, how it connects, and the evidence
-        for it.
+      <p class="adm-section-lead">
+        One sentence each. The <a href="components.html">components page</a> tells the problem each one solves, how it connects, and the evidence for it.
       </p>
-      <dl class="terms">
-        <dt><a href="components.html#client">Client, providers and streaming</a></dt>
-        <dd><code>somm.llm()</code> returns one client that talks to eleven built-in providers (eight APIs and three subscription seats) and any OpenAI-compatible server, with JSON, typed errors and streams on the same call path.</dd>
-        <dt><a href="components.html#routing">Routing, cooldowns and pins</a></dt>
-        <dd>Tries providers in order, rests a failing model for a while, and serves a call that names its model with exactly that model or fails.</dd>
-        <dt><a href="components.html#ledger">Ledger, mirror and the ledgers on a machine</a></dt>
-        <dd>One SQLite file per project, plus a machine-wide copy so one query can span every project, and commands that show every ledger and fill the mirror's gaps.</dd>
-        <dt><a href="components.html#workloads">Workloads</a></dt>
-        <dd>A named job your code asks for, such as <code>claim_extract</code>; cost, failures, rules and recommendations all attach to it.</dd>
-        <dt><a href="components.html#boundary">Data boundary</a></dt>
-        <dd>How far a workload's data may travel, on a four-step scale, enforced before any request leaves the process.</dd>
-        <dt><a href="components.html#shadow">Shadow evaluation and judges</a></dt>
-        <dd>Grades a sample of real calls against a stronger model, so you learn whether a cheaper one is good enough.</dd>
-        <dt><a href="components.html#inbox">Recommendations and the inbox</a></dt>
-        <dd>Rule-made proposals with their evidence, waiting for you to apply or dismiss.</dd>
-        <dt><a href="components.html#sommelier">The sommelier</a></dt>
-        <dd>Decision memory: ranks candidate models and remembers which you chose, and why, across projects.</dd>
-        <dt><a href="components.html#mcp">MCP server and skill</a></dt>
-        <dd>Fourteen tools a coding agent can call, plus instructions that teach it to use somm instead of writing its own wrapper; one command installs each.</dd>
-        <dt><a href="components.html#service">Service and dashboard</a></dt>
-        <dd>A local web app (<code>somm serve</code>) with a dashboard, a JSON API and the scheduler for the loop.</dd>
-        <dt><a href="components.html#proxy">The proxy</a></dt>
-        <dd>Anthropic- and OpenAI-shaped HTTP routes, run on somm's own client, so a program you cannot edit can send its calls through somm.</dd>
-        <dt><a href="components.html#plans">Plans and quota pacing</a></dt>
-        <dd>Knows that a subscription runs out by the window, not by the dollar, and slows down before it does.</dd>
-        <dt><a href="components.html#harnesses">Harnesses</a></dt>
-        <dd>Runs one Claude Code, Codex, OpenCode or Pi attempt and records it in the same ledger as API calls.</dd>
-        <dt><a href="components.html#decisions">Decision calls</a></dt>
-        <dd>Asks a decision model a typed question and gets a label and a probability back, recorded like any call.</dd>
-        <dt><a href="components.html#handlers">Workload handlers and the climb</a></dt>
-        <dd>Lets a rule or other component serve part of a workload instead of a model, measured under the same name; <code>somm climb</code> reports each rung.</dd>
-        <dt><a href="components.html#gpus">Rented GPUs</a></dt>
-        <dd>A read-only report of rented-GPU spend, and a model on a rented machine reached as a named provider.</dd>
-        <dt><a href="components.html#read-api">Read API</a></dt>
-        <dd>Supported read-only functions over the ledger, so other tools stop writing their own SQL.</dd>
-        <dt><a href="components.html#cli">The CLI</a></dt>
-        <dd>The <code>somm</code> command: status, health, plans, inbox, loop, boundary and more.</dd>
-      </dl>
+
+      <ul class="adm-rows">
+        <li class="adm-row">
+          <h3><a href="components.html#client">Client, providers &amp; streaming</a></h3>
+          <p><code>somm.llm()</code> returns one client that talks to eleven built-in providers (eight APIs and three subscription seats) and any OpenAI-compatible server, with JSON, typed errors and streams on the same call path.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#routing">Routing, cooldowns &amp; pins</a></h3>
+          <p>Tries providers in order, rests a failing model for a while, and serves a call that names its model with exactly that model or fails.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#ledger">Ledger &amp; mirror</a></h3>
+          <p>One SQLite file per project, plus a machine-wide copy so one query can span every project, and commands that show every ledger and fill the mirror's gaps.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#workloads">Workloads</a></h3>
+          <p>A named job your code asks for, such as <code>claim_extract</code>; cost, failures, rules and recommendations all attach to it.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#boundary">Data boundary</a></h3>
+          <p>How far a workload's data may travel, on a four-step scale, enforced before any request leaves the process.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#shadow">Shadow evaluation</a></h3>
+          <p>Grades a sample of real calls against a stronger model, so you learn whether a cheaper one is good enough.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#inbox">Recommendations &amp; inbox</a></h3>
+          <p>Rule-made proposals with their evidence, waiting for you to apply or dismiss.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#sommelier">The sommelier</a></h3>
+          <p>Decision memory: ranks candidate models and remembers which you chose, and why, across projects.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#mcp">MCP server &amp; skill</a></h3>
+          <p>Fourteen tools a coding agent can call, plus instructions that teach it to use somm instead of writing its own wrapper; one command installs each.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#service">Service &amp; dashboard</a></h3>
+          <p>A local web app (<code>somm serve</code>) with a dashboard, a JSON API and the scheduler for the loop.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#proxy">The proxy</a></h3>
+          <p>Anthropic- and OpenAI-shaped HTTP routes, run on somm's own client, so a program you cannot edit can send its calls through somm.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#plans">Plans &amp; quota pacing</a></h3>
+          <p>Knows that a subscription runs out by the window, not by the dollar, and slows down before it does.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#harnesses">Harnesses</a></h3>
+          <p>Runs one Claude Code, Codex, OpenCode or Pi attempt and records it in the same ledger as API calls.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#decisions">Decision calls</a></h3>
+          <p>Asks a decision model a typed question and gets a label and a probability back, recorded like any call.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#handlers">Handlers &amp; the climb</a></h3>
+          <p>Lets a rule or other component serve part of a workload instead of a model, measured under the same name; <code>somm climb</code> reports each rung.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#gpus">Rented GPUs</a></h3>
+          <p>A read-only report of rented-GPU spend, and a model on a rented machine reached as a named provider.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#read-api">Read API</a></h3>
+          <p>Supported read-only functions over the ledger, so other tools stop writing their own SQL.</p>
+        </li>
+        <li class="adm-row">
+          <h3><a href="components.html#cli">The CLI</a></h3>
+          <p>The <code>somm</code> command: status, health, plans, inbox, loop, boundary and more.</p>
+        </li>
+      </ul>
     </div>
   </section>
 
-  <section id="compare" class="section">
-    <div class="wrap">
+  <section id="compare" class="adm-section">
+    <div class="adm-wrap">
       <h2>How somm compares</h2>
-      <p class="section-lede">
-        Four different tools for four different jobs. Pick the one that matches
-        how you actually run models.
+      <p class="adm-section-lead">
+        Four different tools for four different jobs. Pick the one that matches how you actually run models.
       </p>
-      <div class="cmp-wrap">
-        <table class="cmp-tbl">
+
+      <div class="adm-table-wrap">
+        <table class="adm-table">
           <thead>
             <tr>
-              <th>Tool</th>
-              <th>Sweet spot</th>
-              <th>Local ledger &amp; ops footprint</th>
-              <th>Choose it instead when…</th>
+              <th scope="col">Tool</th>
+              <th scope="col">Sweet spot</th>
+              <th scope="col">Local ledger &amp; ops footprint</th>
+              <th scope="col">Choose it instead when…</th>
             </tr>
           </thead>
           <tbody>
-            <tr class="is-self">
-              <th>somm</th>
+            <tr>
+              <td><code>somm</code></td>
               <td>Python apps across multiple projects needing telemetry, routing, boundaries, and online evals</td>
               <td>Per-project SQLite + machine-wide decisions; core depends only on <code>httpx</code></td>
               <td>You want an embedded, self-hosted substrate with no gateway server or vendor account</td>
             </tr>
             <tr>
-              <th>LiteLLM</th>
+              <td>LiteLLM</td>
               <td>Multi-team LLM gateway with 100+ providers, virtual keys, and RBAC</td>
               <td>Central proxy (typically Postgres/Redis for full features)</td>
               <td>You need a shared multi-tenant HTTP proxy, org-level access control, or 100+ provider adapters</td>
             </tr>
             <tr>
-              <th><code>simonw/llm</code></th>
+              <td><code>simonw/llm</code></td>
               <td>Interactive CLI prompting, shell pipelines, and a broad plugin ecosystem</td>
               <td>Local <code>logs.db</code> for CLI runs; not an app-level router/eval loop</td>
               <td>You primarily prompt from the terminal, want its plugin ecosystem, or script quick shell pipes</td>
             </tr>
             <tr>
-              <th>Raw Provider SDKs</th>
+              <td>Raw Provider SDKs</td>
               <td>Direct access to one vendor's newest APIs with zero abstraction</td>
               <td>None — bring your own logging, retries, and cost tracking</td>
               <td>You use a single provider, need day-zero beta features, and don't need cross-provider telemetry</td>
@@ -422,69 +455,77 @@ agent → somm_search_decisions(question="date extraction")
     </div>
   </section>
 
-  <section id="install" class="section">
-    <div class="wrap">
+  <section id="install" class="adm-section">
+    <div class="adm-wrap">
       <h2>Install</h2>
+      <p class="adm-section-lead">
+        Python 3.12 or later. With no API keys set, somm uses a local Ollama. Each commercial provider is turned on by its own environment variable (<code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code>, <code>OPENROUTER_API_KEY</code>, <code>GEMINI_API_KEY</code>, <code>MINIMAX_API_KEY</code>, <code>DEEPSEEK_API_KEY</code>, <code>PERPLEXITY_API_KEY</code>).
+      </p>
 
-<pre class="code"><span class="c"># the library: enough to record and route</span>
-<span class="prompt">$</span> uv add somm                        <span class="c"># or: pip install somm</span>
+      <div class="adm-stack">
+        <div class="adm-panel">
+          <div class="adm-panel-bar">
+            <span class="adm-panel-meta">1. Install &amp; first call in Python</span>
+          </div>
+          <div class="adm-panel-body">
+<pre><span class="tok-c"># the library: enough to record and route</span>
+<span class="tok-dim">$</span> uv add somm                        <span class="tok-c"># or: pip install somm</span>
 
-<span class="c"># + the local web service and the MCP server</span>
-<span class="prompt">$</span> uv add somm somm-service somm-mcp
+<span class="tok-c"># + the local web service and the MCP server</span>
+<span class="tok-dim">$</span> uv add somm somm-service somm-mcp
 
-<span class="c"># first call in Python</span>
-<span class="prompt">$</span> python -c <span class="str">"
+<span class="tok-c"># first call in Python</span>
+<span class="tok-dim">$</span> python -c <span class="tok-str">"
 import somm
 llm = somm.llm(project='my_app')
 r = llm.generate('Reply: pong', workload='ping')
 print(r.text, r.provider, r.call_id)
 "</span>
-<span class="prompt">$</span> somm status --project my_app       <span class="c"># the row that call just wrote</span></pre>
+<span class="tok-dim">$</span> somm status --project my_app       <span class="tok-c"># the row that call just wrote</span></pre>
+          </div>
+        </div>
 
-      <p class="section-lede">
-        Python 3.12 or later. With no API keys set, somm uses a local Ollama.
-        Each commercial provider is turned on by its own environment variable
-        (<code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code>,
-        <code>OPENROUTER_API_KEY</code>, <code>GEMINI_API_KEY</code>,
-        <code>MINIMAX_API_KEY</code>, <code>DEEPSEEK_API_KEY</code>,
-        <code>PERPLEXITY_API_KEY</code>).
-      </p>
+        <div class="adm-panel">
+          <div class="adm-panel-bar">
+            <span class="adm-panel-meta">2. Already have an LLM wrapper?</span>
+          </div>
+          <div class="adm-panel-body">
+<pre><span class="tok-c"># before</span>
+<span class="tok-kw">from</span> myproject.llm <span class="tok-kw">import</span> FooLLM
+<span class="tok-c"># after: call sites stay the same</span>
+<span class="tok-kw">from</span> somm.compat <span class="tok-kw">import</span> GenericLLMCompat <span class="tok-kw">as</span> FooLLM</pre>
+          </div>
+        </div>
 
-      <h3 class="sub">Already have an LLM wrapper?</h3>
-<pre class="code"><span class="c"># before</span>
-<span class="kw">from</span> myproject.llm <span class="kw">import</span> FooLLM
-<span class="c"># after: call sites stay the same</span>
-<span class="kw">from</span> somm.compat <span class="kw">import</span> GenericLLMCompat <span class="kw">as</span> FooLLM</pre>
+        <div class="adm-panel">
+          <div class="adm-panel-bar">
+            <span class="adm-panel-meta">3. Run the loop and the dashboard</span>
+          </div>
+          <div class="adm-panel-body">
+<pre><span class="tok-dim">$</span> somm loop install --project my_app   <span class="tok-c"># a systemd user timer; no resident process</span>
+<span class="tok-dim">$</span> somm serve --project my_app          <span class="tok-c"># dashboard on http://localhost:7878</span>
+<span class="tok-dim">$</span> somm doctor --global                 <span class="tok-c"># health of every project on this machine</span></pre>
+          </div>
+        </div>
+      </div>
 
-      <h3 class="sub">Run the loop and the dashboard</h3>
-<pre class="code"><span class="prompt">$</span> somm loop install --project my_app   <span class="c"># a systemd user timer; no resident process</span>
-<span class="prompt">$</span> somm serve --project my_app          <span class="c"># dashboard on http://localhost:7878</span>
-<span class="prompt">$</span> somm doctor --global                 <span class="c"># health of every project on this machine</span></pre>
-
-      <p>
-        The <a href="https://github.com/lavallee/somm#readme">README</a> is the
-        reference: every CLI command, environment variable and provider
-        capability. <a href="https://github.com/lavallee/somm/blob/main/docs/BLUEPRINT.md">BLUEPRINT.md</a>
-        is the design document.
-      </p>
+      <aside class="adm-source">
+        <strong>Reference docs:</strong> The <a href="https://github.com/lavallee/somm#readme" rel="noopener">README</a> documents every CLI command, environment variable and provider capability. <a href="https://github.com/lavallee/somm/blob/main/docs/BLUEPRINT.md" rel="noopener">BLUEPRINT.md</a> is the design document.
+      </aside>
     </div>
   </section>
 
-  <section id="status" class="section section-alt">
-    <div class="wrap">
+  <section id="status" class="adm-section">
+    <div class="adm-wrap">
       <h2>Status</h2>
-      <p class="section-lede">
-        v0.34.2 beta / pre-1.0 — see the
-        <a href="https://github.com/lavallee/somm/blob/main/CHANGELOG.md">CHANGELOG</a>
-        for the release log; 1,839 tests pass with four live Ollama checks skipped when no local server is available.
-        The test suite runs in CI on every push. The public API, MCP tools,
-        service contracts and migration semantics are not yet declared
-        stable. MIT licensed.
+      <p class="adm-section-lead">
+        v0.34.2 beta / pre-1.0 — see the <a href="https://github.com/lavallee/somm/blob/main/CHANGELOG.md" rel="noopener">CHANGELOG</a> for the release log; 1,839 tests pass with four live Ollama checks skipped when no local server is available. The test suite runs in CI on every push. Public API, MCP tools, service contracts and migration semantics are not yet declared stable. MIT licensed.
       </p>
-      <div class="two-col">
-        <div>
+
+      <ul class="adm-rows">
+        <li class="adm-row">
           <h3>Works today</h3>
-          <ul class="plain">
+          <ul class="adm-list">
             <li>Recording every call, failures included, in a local SQLite ledger with a machine-wide mirror.</li>
             <li>Routing with persisted cooldowns and exact pins across eleven built-in providers, with streaming, tool calling, embeddings, structured output, typed errors and async calls.</li>
             <li>The data boundary, checked on every path that leaves the process (0.21.0).</li>
@@ -492,10 +533,10 @@ print(r.text, r.provider, r.call_id)
             <li>The loop as a command or a timer: model intel, shadow grading, recommendations.</li>
             <li>Coding-agent attempts recorded beside API calls; a supported read API; <code>somm ledgers</code>, <code>somm fleet status</code> and <code>somm mirror sync</code> across a machine's ledgers.</li>
           </ul>
-        </div>
-        <div>
+        </li>
+        <li class="adm-row">
           <h3>Not yet proven</h3>
-          <ul class="plain">
+          <ul class="adm-list">
             <li><strong>The memory.</strong> The north-star number, decisions recalled across projects, has no history yet: recalls have been stored only since 0.23.0, and nearly every decision in the shared ledger was written by a test fixture (VISION.md, November 2026).</li>
             <li><strong>The loop closing.</strong> Fifty-four recommendations had been created and none applied (same source).</li>
             <li><strong>Agent use.</strong> At that audit the MCP server and the skill were installed in no coding-agent harness; <code>somm mcp install</code> and <code>somm skill install</code> exist since 0.23.0, with no record of use yet.</li>
@@ -504,36 +545,82 @@ print(r.text, r.provider, r.call_id)
             <li><strong>The proxy</strong> runs on somm's own client (0.24.0) and streams tokens as they arrive (0.25.0), but has no published load numbers and no record of sustained use yet (CHANGELOG.md).</li>
             <li>No published load numbers and no dashboard screenshots yet.</li>
           </ul>
-        </div>
-      </div>
-      <p>
-        <a href="https://github.com/lavallee/somm/blob/main/ROADMAP.md">ROADMAP.md</a>
-        orders the work that closes these gaps, starting with a record you can
-        trust. <a href="why.html">Why build this</a> makes the case and says
-        when you should use something else.
-      </p>
+        </li>
+      </ul>
+
+      <aside class="adm-source">
+        <strong>Next milestones:</strong> <a href="https://github.com/lavallee/somm/blob/main/ROADMAP.md" rel="noopener">ROADMAP.md</a> orders the work that closes these gaps, starting with a record you can trust. <a href="why.html">Why build this</a> makes the case and says when you should use something else.
+      </aside>
     </div>
   </section>
 </main>
 
-<footer>
-  <div class="wrap">
-    <p>
-      somm · <a href="https://github.com/lavallee/somm" rel="noopener">source</a> ·
-      <a href="https://pypi.org/project/somm/" rel="noopener">PyPI</a> ·
-      <a href="https://github.com/lavallee/somm/blob/main/LICENSE">MIT license</a> ·
-      <a href="https://github.com/lavallee/somm/blob/main/CHANGELOG.md">changelog</a> ·
-      <a href="glossary.html">glossary</a> ·
-      <a href="errors/">error reference</a> ·
-      <a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt">llms.txt</a>
-    </p>
-    <p class="tiny">No beacon, no cloud account, no lock-in.</p>
+<footer class="adm-footer">
+  <div class="adm-wrap">
+    <div class="adm-footer-top">
+      <a class="adm-footer-brand" href="https://lyra-forge.com" rel="noopener">
+        <img class="adm-brand-mark" src="lyra-forge-favicon.svg" alt="" width="24" height="24" aria-hidden="true">
+        <span>Lyra Forge OSS</span>
+      </a>
+      <nav class="adm-footer-links" aria-label="somm links">
+        <a href="https://github.com/lavallee/somm" rel="noopener">GitHub</a>
+        <a href="https://pypi.org/project/somm/" rel="noopener">PyPI</a>
+        <a href="https://github.com/lavallee/somm/blob/main/LICENSE" rel="noopener">MIT</a>
+        <a href="https://github.com/lavallee/somm/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
+        <a href="glossary.html">Glossary</a>
+        <a href="errors/">Errors</a>
+        <a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" rel="noopener">llms.txt</a>
+      </nav>
+    </div>
+
+    <ul class="adm-siblings" aria-label="Lyra Forge Tier 1 OSS tools">
+      <li><a href="https://lavallee.github.io/somm/" aria-current="page">somm</a></li>
+      <li><a href="https://lavallee.github.io/milton/">milton</a></li>
+      <li><a href="https://lavallee.github.io/vizier/">vizier</a></li>
+      <li><a href="https://lavallee.github.io/artoo/">artoo</a></li>
+      <li><a href="https://lavallee.github.io/daymark/">daymark</a></li>
+      <li><a href="https://lavallee.github.io/spindle/">spindle</a></li>
+      <li><a href="https://lavallee.github.io/toucan/">toucan</a></li>
+      <li><a href="https://lavallee.github.io/flip/">flip</a></li>
+      <li><a href="https://lavallee.github.io/yoinker/">yoinker</a></li>
+      <li><a href="https://lavallee.github.io/leyline/">leyline</a></li>
+    </ul>
+
+    <div class="adm-footer-meta">
+      <span><a href="https://lyra-forge.com" rel="noopener">lyra-forge.com</a> · <a href="https://lavallee.github.io" rel="noopener">lavallee.github.io</a> · <a href="https://github.com/lavallee/somm" rel="noopener">GitHub</a> · <a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" rel="noopener">llms.txt</a></span>
+      <span>No beacon, no cloud account, zero CDN dependencies.</span>
+    </div>
   </div>
 </footer>
 
 <script>
 (() => {
   "use strict";
+  const root = document.documentElement;
+  const themeBtn = document.getElementById("theme-toggle");
+  function updateThemeLabel() {
+    if (!themeBtn) return;
+    themeBtn.textContent = root.getAttribute("data-theme") === "dark" ? "Day Watch" : "Night Watch";
+  }
+  try {
+    if (localStorage.getItem("adm-theme") === "dark") {
+      root.setAttribute("data-theme", "dark");
+    }
+  } catch (_) {}
+  updateThemeLabel();
+  if (themeBtn) {
+    themeBtn.addEventListener("click", () => {
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      if (next === "dark") {
+        root.setAttribute("data-theme", "dark");
+      } else {
+        root.removeAttribute("data-theme");
+      }
+      try { localStorage.setItem("adm-theme", next); } catch (_) {}
+      updateThemeLabel();
+    });
+  }
+
   const cmdEl = document.getElementById("hero-cmd");
   const copyBtn = document.getElementById("hero-copy");
   const pills = document.querySelectorAll(".cmd-pill");
@@ -571,13 +658,21 @@ print(r.text, r.provider, r.call_id)
     });
   }
 
-  const tabs = document.querySelectorAll(".term-tab");
-  const panels = document.querySelectorAll(".term-panel");
-  tabs.forEach(tab => {
+  const tabs = document.querySelectorAll('[role="tab"]');
+  const panels = document.querySelectorAll('[role="tabpanel"]');
+  tabs.forEach((tab, idx) => {
     tab.addEventListener("click", () => {
       const targetId = tab.getAttribute("aria-controls");
       tabs.forEach(t => t.setAttribute("aria-selected", String(t === tab)));
       panels.forEach(p => { p.hidden = (p.id !== targetId); });
+    });
+    tab.addEventListener("keydown", e => {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        const next = e.key === "ArrowRight" ? (idx + 1) % tabs.length : (idx - 1 + tabs.length) % tabs.length;
+        tabs[next].focus();
+        tabs[next].click();
+      }
     });
   });
 })();
