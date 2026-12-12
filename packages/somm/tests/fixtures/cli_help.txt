@@ -1,12 +1,13 @@
 ===== somm =====
 usage: somm [-h] [--version] [--project PROJECT]
-            {chatgpt,status,cache-advice,generate,bench,tail,compare,frontier,calls-export,workload,boundary,prompt,eval,optimize,campaign,inbox,plugin,mcp,skill,doctor,loop,prune,ledgers,fleet,mirror,alias,serve,spend,climb,gpu,backfill-costs,plans,drain-spool} ...
+            {chatgpt,demo,status,cache-advice,generate,bench,tail,compare,frontier,calls-export,workload,boundary,prompt,eval,optimize,campaign,inbox,plugin,mcp,skill,doctor,loop,prune,ledgers,fleet,mirror,alias,serve,spend,climb,gpu,backfill-costs,plans,drain-spool} ...
 
 somm — self-hosted LLM telemetry
 
 positional arguments:
-  {chatgpt,status,cache-advice,generate,bench,tail,compare,frontier,calls-export,workload,boundary,prompt,eval,optimize,campaign,inbox,plugin,mcp,skill,doctor,loop,prune,ledgers,fleet,mirror,alias,serve,spend,climb,gpu,backfill-costs,plans,drain-spool}
+  {chatgpt,demo,status,cache-advice,generate,bench,tail,compare,frontier,calls-export,workload,boundary,prompt,eval,optimize,campaign,inbox,plugin,mcp,skill,doctor,loop,prune,ledgers,fleet,mirror,alias,serve,spend,climb,gpu,backfill-costs,plans,drain-spool}
     chatgpt             Somm-owned ChatGPT subscription connection
+    demo                run a zero-key offline replay into a real SQLite ledger
     status              show call roll-up for the current project
     cache-advice        find low prefix-cache reuse opportunities
     generate            one-shot LLM call through somm
@@ -94,6 +95,20 @@ usage: somm chatgpt quota [-h]
 
 options:
   -h, --help  show this help message and exit
+
+===== somm demo =====
+usage: somm demo [-h] [--project PROJECT] [--keep-db] [--db-path DB_PATH] [--json]
+
+Run 3 deterministic offline calls across 2 workloads (triage, summarize), including 1 simulated
+rate-limit fallback, write them into a real SQLite ledger, and print the ledger path and rollup
+summary.
+
+options:
+  -h, --help         show this help message and exit
+  --project PROJECT
+  --keep-db          keep the generated temporary SQLite ledger on disk for inspection
+  --db-path DB_PATH  write and keep the demo SQLite ledger at this path
+  --json             emit a machine-readable JSON summary
 
 ===== somm status =====
 usage: somm status [-h] [--project PROJECT] [--since SINCE] [--json] [--global]

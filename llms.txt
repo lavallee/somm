@@ -14,10 +14,29 @@ uv add somm
 # Full stack (+ local web dashboard/proxy + MCP server)
 uv add somm somm-service somm-mcp
 
-# Standalone CLI / zero-install
+# Standalone CLI / zero-install offline demo
 uv tool install somm
-uvx somm --version
+uvx somm demo
 ```
+
+## 60-Second Quickstart
+
+Verify the full ledger, routing, and fallback pipeline with zero API keys:
+
+```bash
+uvx somm demo              # 3 offline calls across 2 workloads (1 simulated 429 fallback)
+uvx somm demo --keep-db    # keep the SQLite ledger for inspection
+uvx somm demo --json       # machine-readable JSON summary
+```
+
+## How Somm Compares
+
+| Tool | Sweet spot | Local ledger & ops footprint | Choose it instead when… |
+| --- | --- | --- | --- |
+| **somm** | Python apps across multiple projects needing telemetry, routing, boundaries, and online evals | Per-project SQLite + machine-wide decisions; core depends only on `httpx` | You want an embedded, self-hosted substrate with no gateway server or vendor account |
+| **LiteLLM** | Multi-team LLM gateway with 100+ providers, virtual keys, and RBAC | Central proxy (typically Postgres/Redis for full features) | You need a shared multi-tenant HTTP proxy, org-level access control, or 100+ provider adapters |
+| **`simonw/llm`** | Interactive CLI prompting, shell pipelines, and a broad plugin ecosystem | Local `logs.db` for CLI runs; not an app-level router/eval loop | You primarily prompt from the terminal, want its plugin ecosystem, or script quick shell pipes |
+| **Raw Provider SDKs** | Direct access to one vendor's newest APIs with zero abstraction | None — bring your own logging, retries, and cost tracking | You use a single provider, need day-zero beta features, and don't need cross-provider telemetry |
 
 ## Core Python API
 
@@ -65,6 +84,7 @@ rows = read.rollup(".somm/calls.sqlite", project="my_app", by=("workload",), sin
 Exit codes: `0` success, `1` runtime failure / missing prerequisite, `2` bad usage or missing object. With `--json`, errors emit `{"ok": false, "error": {...}}` on stderr.
 
 ```bash
+somm demo [--keep-db] [--db-path P] [--json]
 somm status --project my_app --since 7 --json
 somm generate "Reply: pong" --project my_app --workload ping --json
 somm compare "Summarize this" --models minimax/MiniMax-M3,openai/gpt-6-luna --json
