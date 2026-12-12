@@ -6,10 +6,91 @@
 <meta name="color-scheme" content="dark light">
 <title>somm · the meter and the memory for your model calls</title>
 <meta name="description" content="somm is a self-hosted Python library that records every model call your projects make in a SQLite file you own, and remembers which model you chose for which job, across all your projects.">
-<meta property="og:title" content="somm · the meter and the memory">
-<meta property="og:description" content="Record every model call in a file you own. Remember every model decision across projects. Self-hosted, MIT, no account.">
+<meta property="og:title" content="somm · the meter and the memory for your model calls">
+<meta property="og:description" content="Self-hosted Python library that records every model call in a SQLite ledger you own and remembers model decisions across projects. Zero account, MIT licensed.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://lavallee.github.io/somm/">
+<meta property="og:site_name" content="somm">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="somm · the meter and the memory for your model calls">
+<meta name="twitter:description" content="Record every LLM call in a SQLite file you own. Remember model decisions across projects. Self-hosted, MIT, works offline with Ollama.">
+<link rel="canonical" href="https://lavallee.github.io/somm/">
+<link rel="alternate" type="text/markdown" href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" title="somm LLM documentation">
 <link rel="stylesheet" href="style.css">
+<style>
+  .hero { padding: var(--sp-7) 0 var(--sp-7); }
+  .cmd-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+    background: var(--bg-code); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 8px 10px 8px 14px; margin: var(--sp-5) 0 var(--sp-4); flex-wrap: wrap;
+  }
+  .cmd-bar-left { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; flex: 1 1 280px; }
+  .cmd-pills { display: inline-flex; gap: 4px; background: var(--bg); padding: 3px; border-radius: var(--radius); border: 1px solid var(--border); }
+  .cmd-pill {
+    font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-muted);
+    background: transparent; border: none; padding: 4px 8px; border-radius: 3px; cursor: pointer;
+    transition: background var(--motion), color var(--motion);
+  }
+  .cmd-pill:hover { color: var(--fg); }
+  .cmd-pill[aria-pressed="true"] { background: var(--bg-code); color: var(--accent); font-weight: 600; }
+  .cmd-text {
+    font-family: var(--font-mono); font-size: var(--text-sm); color: var(--fg);
+    white-space: nowrap; overflow-x: auto; user-select: all;
+  }
+  .cmd-text .prompt { color: var(--syn-prompt); user-select: none; margin-right: 6px; }
+  .copy-btn {
+    font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg);
+    background: var(--bg-alt); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 6px 12px; cursor: pointer; white-space: nowrap;
+    transition: border-color var(--motion), color var(--motion), background var(--motion);
+  }
+  .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .copy-btn[data-copied="true"] { border-color: var(--accent-2); color: var(--accent-2); }
+
+  .term-card {
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-code);
+    margin: var(--sp-4) 0 0; overflow: hidden;
+  }
+  .term-head {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+    padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--bg-alt); flex-wrap: wrap;
+  }
+  .term-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .term-tab {
+    font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-muted);
+    background: transparent; border: 1px solid transparent; border-radius: var(--radius);
+    padding: 5px 10px; cursor: pointer; transition: color var(--motion), border-color var(--motion), background var(--motion);
+  }
+  .term-tab:hover { color: var(--fg); }
+  .term-tab[aria-selected="true"] {
+    color: var(--fg); background: var(--bg-code); border-color: var(--border); font-weight: 600;
+  }
+  .term-meta { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--fg-dim); }
+  .term-panel {
+    margin: 0; padding: var(--sp-4) var(--sp-5); font-family: var(--font-mono);
+    font-size: 12.5px; line-height: 1.5; overflow-x: auto; max-height: 310px; overflow-y: auto;
+    color: var(--fg); background: var(--bg-code);
+  }
+  .term-panel[hidden] { display: none; }
+  .term-panel .ok { color: var(--accent-2); }
+  .term-panel .dim { color: var(--fg-dim); }
+  .term-panel .hi { color: var(--accent); }
+
+  .cmp-wrap { overflow-x: auto; margin: var(--sp-5) 0 0; border: 1px solid var(--border); border-radius: var(--radius); }
+  table.cmp-tbl { width: 100%; border-collapse: collapse; font-size: var(--text-sm); min-width: 640px; }
+  table.cmp-tbl th, table.cmp-tbl td {
+    text-align: left; padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border); vertical-align: top;
+  }
+  table.cmp-tbl thead th {
+    font-family: var(--font-mono); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--fg-dim); background: var(--bg-code); font-weight: 600;
+  }
+  table.cmp-tbl tbody th { font-family: var(--font-mono); color: var(--fg); font-weight: 600; white-space: nowrap; }
+  table.cmp-tbl tbody td { color: var(--fg-muted); line-height: 1.5; }
+  table.cmp-tbl tbody tr:last-child th, table.cmp-tbl tbody tr:last-child td { border-bottom: none; }
+  table.cmp-tbl tbody tr.is-self { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+  table.cmp-tbl tbody tr.is-self th { color: var(--accent); }
+</style>
 </head>
 <body>
 
@@ -20,6 +101,7 @@
       <span class="mark-sub">/ v0.34.2 beta</span>
     </a>
     <nav>
+      <a href="#compare">compare</a>
       <a href="components.html">components</a>
       <a href="glossary.html">glossary</a>
       <a href="why.html">why</a>
@@ -47,17 +129,89 @@
         Built for one developer with many projects.
       </p>
 
-<pre class="code"><span class="prompt">$</span> pip install somm
-<span class="prompt">$</span> python -c <span class="str">"
-import somm
-llm = somm.llm(project='my_app')
-r = llm.generate('Reply: pong', workload='ping')
-print(r.text, r.provider, r.call_id)
-"</span>
-<span class="prompt">$</span> somm status --project my_app   <span class="c"># the row that call just wrote</span></pre>
+      <div class="cmd-bar" aria-label="Quick install and demo command">
+        <div class="cmd-bar-left">
+          <div class="cmd-pills" role="group" aria-label="Command mode">
+            <button type="button" class="cmd-pill" data-cmd="uvx somm demo" aria-pressed="true">try</button>
+            <button type="button" class="cmd-pill" data-cmd="uv add somm" aria-pressed="false">install</button>
+          </div>
+          <span class="cmd-text"><span class="prompt">$</span><span id="hero-cmd">uvx somm demo</span></span>
+        </div>
+        <button type="button" class="copy-btn" id="hero-copy">Copy</button>
+      </div>
+
+      <div class="term-card" aria-label="Interactive offline demo output">
+        <div class="term-head">
+          <div class="term-tabs" role="tablist" aria-label="Demo output views">
+            <button type="button" class="term-tab" role="tab" id="tab-demo" aria-controls="panel-demo" aria-selected="true">somm demo</button>
+            <button type="button" class="term-tab" role="tab" id="tab-json" aria-controls="panel-json" aria-selected="false">somm demo --json</button>
+            <button type="button" class="term-tab" role="tab" id="tab-sql" aria-controls="panel-sql" aria-selected="false">sqlite3 ledger inspect</button>
+          </div>
+          <span class="term-meta">real output · 0 API keys · v0.34.2</span>
+        </div>
+
+<pre class="term-panel" role="tabpanel" id="panel-demo" aria-labelledby="tab-demo"><span class="dim">$</span> <span class="hi">uvx somm demo</span>
+somm demo — offline replay (0 API keys, 176ms)
+ledger: /tmp/somm-demo-e4cgt7mb/calls.sqlite (ephemeral (pass --keep-db or --db-path to inspect))
+
+workload     provider        model             rows   ok fail  tok_in tok_out  avg_ms
+summarize    demo-fallback   demo-reliable-1      1    1    0      96      28      44
+triage       demo-fast       demo-fast-1          2    2    0      80      27      17
+
+<span class="ok">summary: status=ok calls=3 ledger_rows=3 ok=3 fallbacks=1 tokens=176in/55out cost=$0.0006</span></pre>
+
+<pre class="term-panel" role="tabpanel" id="panel-json" aria-labelledby="tab-json" hidden><span class="dim">$</span> <span class="hi">uvx somm demo --json</span>
+{
+  "ok": true,
+  "offline": true,
+  "project": "demo",
+  "elapsed_ms": 176.3,
+  "workloads": ["summarize", "triage"],
+  "calls": [
+    {
+      "workload": "triage",
+      "provider": "demo-fast",
+      "model": "demo-fast-1",
+      "outcome": "ok",
+      "fallback_used": false,
+      "tokens_in": 42, "tokens_out": 14, "latency_ms": 18, "cost_usd": 0.0001
+    },
+    {
+      "workload": "triage",
+      "provider": "demo-fast",
+      "model": "demo-fast-1",
+      "outcome": "ok",
+      "fallback_used": false,
+      "tokens_in": 38, "tokens_out": 13, "latency_ms": 16, "cost_usd": 0.0001
+    },
+    {
+      "workload": "summarize",
+      "provider": "demo-fallback",
+      "model": "demo-reliable-1",
+      "outcome": "ok",
+      "fallback_used": true,
+      "tokens_in": 96, "tokens_out": 28, "latency_ms": 44, "cost_usd": 0.0004
+    }
+  ],
+  "summary": {
+    "user_calls": 3, "ledger_rows": 3, "ok": 3, "fallbacks": 1,
+    "tokens_in": 176, "tokens_out": 55, "avg_latency_ms": 26.0,
+    "cost_usd": 0.0006, "status": "ok"
+  }
+}</pre>
+
+<pre class="term-panel" role="tabpanel" id="panel-sql" aria-labelledby="tab-sql" hidden><span class="dim">$</span> <span class="hi">uvx somm demo --keep-db --db-path /tmp/demo.sqlite</span>
+<span class="dim">$</span> <span class="hi">sqlite3 -header -column /tmp/demo.sqlite "SELECT w.name AS workload, c.provider, c.model, c.outcome, c.tokens_in, c.tokens_out, c.latency_ms FROM calls c LEFT JOIN workloads w ON w.id = c.workload_id;"</span>
+workload    provider         model      outcome tokens_in tokens_out latency_ms
+--------- ------------- --------------- ------- --------- ---------- ----------
+triage    demo-fast     demo-fast-1     ok             42         14         18
+triage    demo-fast     demo-fast-1     ok             38         13         16
+summarize demo-fallback demo-reliable-1 ok             96         28         44</pre>
+      </div>
 
       <div class="hero-cta">
-        <a class="btn" href="components.html">See the components</a>
+        <a class="btn" href="#install">Quickstart in Python</a>
+        <a class="btn btn-ghost" href="components.html">See the components</a>
         <a class="btn btn-ghost" href="why.html">Why build this?</a>
       </div>
     </div>
@@ -220,15 +374,72 @@ agent → somm_search_decisions(question="date extraction")
     </div>
   </section>
 
+  <section id="compare" class="section">
+    <div class="wrap">
+      <h2>How somm compares</h2>
+      <p class="section-lede">
+        Four different tools for four different jobs. Pick the one that matches
+        how you actually run models.
+      </p>
+      <div class="cmp-wrap">
+        <table class="cmp-tbl">
+          <thead>
+            <tr>
+              <th>Tool</th>
+              <th>Sweet spot</th>
+              <th>Local ledger &amp; ops footprint</th>
+              <th>Choose it instead when…</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="is-self">
+              <th>somm</th>
+              <td>Python apps across multiple projects needing telemetry, routing, boundaries, and online evals</td>
+              <td>Per-project SQLite + machine-wide decisions; core depends only on <code>httpx</code></td>
+              <td>You want an embedded, self-hosted substrate with no gateway server or vendor account</td>
+            </tr>
+            <tr>
+              <th>LiteLLM</th>
+              <td>Multi-team LLM gateway with 100+ providers, virtual keys, and RBAC</td>
+              <td>Central proxy (typically Postgres/Redis for full features)</td>
+              <td>You need a shared multi-tenant HTTP proxy, org-level access control, or 100+ provider adapters</td>
+            </tr>
+            <tr>
+              <th><code>simonw/llm</code></th>
+              <td>Interactive CLI prompting, shell pipelines, and a broad plugin ecosystem</td>
+              <td>Local <code>logs.db</code> for CLI runs; not an app-level router/eval loop</td>
+              <td>You primarily prompt from the terminal, want its plugin ecosystem, or script quick shell pipes</td>
+            </tr>
+            <tr>
+              <th>Raw Provider SDKs</th>
+              <td>Direct access to one vendor's newest APIs with zero abstraction</td>
+              <td>None — bring your own logging, retries, and cost tracking</td>
+              <td>You use a single provider, need day-zero beta features, and don't need cross-provider telemetry</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <section id="install" class="section">
     <div class="wrap">
       <h2>Install</h2>
 
 <pre class="code"><span class="c"># the library: enough to record and route</span>
-<span class="prompt">$</span> pip install somm
+<span class="prompt">$</span> uv add somm                        <span class="c"># or: pip install somm</span>
 
 <span class="c"># + the local web service and the MCP server</span>
-<span class="prompt">$</span> pip install somm somm-service somm-mcp</pre>
+<span class="prompt">$</span> uv add somm somm-service somm-mcp
+
+<span class="c"># first call in Python</span>
+<span class="prompt">$</span> python -c <span class="str">"
+import somm
+llm = somm.llm(project='my_app')
+r = llm.generate('Reply: pong', workload='ping')
+print(r.text, r.provider, r.call_id)
+"</span>
+<span class="prompt">$</span> somm status --project my_app       <span class="c"># the row that call just wrote</span></pre>
 
       <p class="section-lede">
         Python 3.12 or later. With no API keys set, somm uses a local Ollama.
@@ -309,15 +520,68 @@ agent → somm_search_decisions(question="date extraction")
   <div class="wrap">
     <p>
       somm · <a href="https://github.com/lavallee/somm" rel="noopener">source</a> ·
+      <a href="https://pypi.org/project/somm/" rel="noopener">PyPI</a> ·
       <a href="https://github.com/lavallee/somm/blob/main/LICENSE">MIT license</a> ·
       <a href="https://github.com/lavallee/somm/blob/main/CHANGELOG.md">changelog</a> ·
       <a href="glossary.html">glossary</a> ·
       <a href="errors/">error reference</a> ·
-      <a href="https://github.com/lavallee/somm/blob/main/llms.txt">llms.txt</a>
+      <a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt">llms.txt</a>
     </p>
     <p class="tiny">No beacon, no cloud account, no lock-in.</p>
   </div>
 </footer>
+
+<script>
+(() => {
+  "use strict";
+  const cmdEl = document.getElementById("hero-cmd");
+  const copyBtn = document.getElementById("hero-copy");
+  const pills = document.querySelectorAll(".cmd-pill");
+  let currentCmd = cmdEl ? cmdEl.textContent.trim() : "uvx somm demo";
+
+  pills.forEach(btn => {
+    btn.addEventListener("click", () => {
+      currentCmd = btn.dataset.cmd || currentCmd;
+      if (cmdEl) cmdEl.textContent = currentCmd;
+      pills.forEach(p => p.setAttribute("aria-pressed", String(p === btn)));
+      if (copyBtn) { copyBtn.textContent = "Copy"; delete copyBtn.dataset.copied; }
+    });
+  });
+
+  if (copyBtn) {
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(currentCmd);
+      } catch (_) {
+        const ta = document.createElement("textarea");
+        ta.value = currentCmd;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      copyBtn.textContent = "Copied";
+      copyBtn.dataset.copied = "true";
+      setTimeout(() => {
+        copyBtn.textContent = "Copy";
+        delete copyBtn.dataset.copied;
+      }, 1600);
+    });
+  }
+
+  const tabs = document.querySelectorAll(".term-tab");
+  const panels = document.querySelectorAll(".term-panel");
+  tabs.forEach(tab => {
+    tab.addEventListener("click", () => {
+      const targetId = tab.getAttribute("aria-controls");
+      tabs.forEach(t => t.setAttribute("aria-selected", String(t === tab)));
+      panels.forEach(p => { p.hidden = (p.id !== targetId); });
+    });
+  });
+})();
+</script>
 
 </body>
 </html>
