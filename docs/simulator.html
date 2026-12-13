@@ -1,0 +1,1341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Routing, Fallback &amp; Budget Simulator — somm</title>
+<meta name="description" content="Interactive browser simulator for somm routing, 429/timeout fallback, fail-closed SommBudgetExceeded caps, and the local SQLite calls ledger.">
+<meta property="og:title" content="Routing, Fallback &amp; Budget Simulator — somm">
+<meta property="og:description" content="Step through somm.llm() routing hops, inject primary-fast 429 or timeout faults, tighten the daily USD budget cap, and inspect the SQLite calls ledger live.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lavallee.github.io/somm/simulator.html">
+<meta property="og:site_name" content="somm">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Routing, Fallback &amp; Budget Simulator — somm">
+<meta name="twitter:description" content="Interactive simulator for somm routing, 429/timeout fallback, fail-closed budget caps (SommBudgetExceeded), and local SQLite telemetry.">
+<link rel="canonical" href="https://lavallee.github.io/somm/simulator.html">
+<link rel="alternate" type="text/markdown" href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" title="somm LLM documentation">
+<link rel="icon" type="image/svg+xml" href="lyra-forge-favicon.svg">
+<link rel="stylesheet" href="admiralty-oss.css">
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-5KKW832H"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
+<script>
+try { if (localStorage.getItem("adm-theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
+</script>
+<style>
+  .adm-brand-mark { width: 24px; height: 24px; border-radius: 5px; flex-shrink: 0; }
+  .adm-nav-links a[aria-current="page"] { color: var(--white); text-decoration: underline; }
+  .adm-hero { padding: 40px 0 44px; }
+  .adm-hero h1 { max-width: 20ch; }
+  .adm-panel-meta { font: 500 12px/1.2 var(--data); color: var(--sounding); }
+  .adm-copy-btn[data-copied="true"] { border-color: var(--stbd); color: var(--stbd); }
+  .tok-ok { color: var(--stbd); }
+  .tok-dim { color: var(--sounding); }
+  .tok-hi { color: var(--magenta-d); }
+  .tok-c { color: var(--sounding); }
+  .tok-kw { color: var(--magenta-d); }
+  .tok-str { color: var(--shallows); }
+
+  /* Simulator Workbench */
+  .sim-grid {
+    display: grid;
+    grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  .sim-card {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .sim-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 16px;
+    border-bottom: 1px solid var(--rule);
+    background: var(--surface-tint);
+  }
+  .sim-card-title {
+    font: 600 12px/1.2 var(--data);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink);
+    margin: 0;
+  }
+  .sim-card-sub {
+    font: 500 11.5px/1.2 var(--data);
+    color: var(--muted);
+  }
+  .sim-card-body {
+    padding: 16px;
+  }
+
+  /* Controls */
+  .sim-field + .sim-field {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--rule);
+  }
+  .sim-label-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .sim-label {
+    font: 600 12px/1.3 var(--data);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+  .sim-val {
+    font: 600 13px/1.2 var(--data);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .sim-seg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .sim-seg-btn {
+    flex: 1 1 auto;
+    background: var(--bg);
+    color: var(--muted);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    padding: 7px 10px;
+    font: 500 12.5px/1.2 var(--data);
+    cursor: pointer;
+    text-align: center;
+    transition: border-color var(--dur), color var(--dur), background var(--dur);
+  }
+  .sim-seg-btn:hover {
+    color: var(--ink);
+    border-color: var(--muted);
+  }
+  .sim-seg-btn[aria-pressed="true"] {
+    background: var(--navy);
+    color: var(--white);
+    border-color: var(--navy);
+  }
+  [data-theme="dark"] .sim-seg-btn[aria-pressed="true"] {
+    background: var(--magenta-d);
+    color: var(--night);
+    border-color: var(--magenta-d);
+  }
+  .sim-seg-btn[data-tone="warn"][aria-pressed="true"] {
+    background: var(--port);
+    color: #fff;
+    border-color: var(--port);
+  }
+  .sim-seg-btn[data-tone="ok"][aria-pressed="true"] {
+    background: var(--stbd);
+    color: var(--night);
+    border-color: var(--stbd);
+  }
+  .sim-workload-meta {
+    margin-top: 8px;
+    font: 400 12px/1.45 var(--data);
+    color: var(--muted);
+  }
+
+  /* Budget slider + meter */
+  .sim-range {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+    margin: 4px 0 8px;
+  }
+  .sim-meter-track {
+    height: 8px;
+    background: var(--bg);
+    border: 1px solid var(--rule);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .sim-meter-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--stbd);
+    transition: width 180ms ease, background 180ms ease;
+  }
+  .sim-meter-fill.is-near { background: #d98a1c; }
+  .sim-meter-fill.is-over { background: var(--port); }
+  .sim-meter-caption {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font: 500 11.5px/1.3 var(--data);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Actions */
+  .sim-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--rule);
+  }
+  .sim-actions .sim-btn-run {
+    grid-column: 1 / -1;
+    justify-content: center;
+    background: var(--accent);
+    color: #fff;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    font: 600 14px/1.2 var(--text);
+    cursor: pointer;
+  }
+  [data-theme="dark"] .sim-actions .sim-btn-run {
+    color: var(--night);
+  }
+  .sim-actions .sim-btn-run:hover { filter: brightness(1.06); }
+  .sim-btn-sec {
+    background: var(--bg);
+    color: var(--ink);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    padding: 8px 10px;
+    font: 600 12.5px/1.2 var(--data);
+    cursor: pointer;
+  }
+  .sim-btn-sec:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Right column stack */
+  .sim-stage-stack {
+    display: grid;
+    gap: 16px;
+  }
+
+  /* Routing Hop Flow (Night Watch inset) */
+  .hop-panel {
+    background: var(--night);
+    color: var(--white);
+    border: 1px solid var(--rule-d);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .hop-panel-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    background: var(--watch);
+    border-bottom: 1px solid var(--rule-d);
+    flex-wrap: wrap;
+  }
+  .hop-panel-body {
+    padding: 18px 16px 16px;
+  }
+  .hop-flow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr) 24px minmax(0, 1fr) 24px minmax(0, 1fr);
+    gap: 8px 4px;
+    align-items: stretch;
+  }
+  .hop-node {
+    background: var(--watch);
+    border: 1px solid var(--rule-d);
+    border-radius: var(--radius);
+    padding: 10px 11px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+    transition: border-color var(--dur), background var(--dur), opacity var(--dur);
+  }
+  .hop-node-kicker {
+    font: 500 10.5px/1.2 var(--data);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--sounding);
+  }
+  .hop-node-name {
+    font: 600 13px/1.25 var(--data);
+    color: var(--white);
+    word-break: break-word;
+  }
+  .hop-node-status {
+    font: 500 11.5px/1.3 var(--data);
+    color: var(--mist);
+  }
+  .hop-node[data-state="ok"] {
+    border-color: var(--stbd);
+    background: rgba(47, 174, 116, 0.12);
+  }
+  .hop-node[data-state="ok"] .hop-node-status { color: var(--stbd); }
+  .hop-node[data-state="fail"] {
+    border-color: var(--port);
+    background: rgba(224, 72, 62, 0.14);
+  }
+  .hop-node[data-state="fail"] .hop-node-status { color: #ff8a82; }
+  .hop-node[data-state="active"] {
+    border-color: var(--magenta-d);
+  }
+  .hop-node[data-state="active"] .hop-node-status { color: var(--magenta-d); }
+  .hop-node[data-state="idle"] {
+    opacity: 0.52;
+  }
+  .hop-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--sounding);
+    font: 600 16px/1 var(--data);
+    user-select: none;
+  }
+  .hop-arrow[data-state="ok"] { color: var(--stbd); }
+  .hop-arrow[data-state="fail"] { color: var(--port); }
+  .hop-arrow[data-state="active"] { color: var(--magenta-d); }
+
+  .hop-trace {
+    margin-top: 14px;
+    padding: 10px 12px;
+    background: #071425;
+    border: 1px solid var(--rule-d);
+    border-left: 3px solid var(--magenta-d);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    font: 400 12.5px/1.5 var(--data);
+    color: var(--mist);
+  }
+  .hop-trace[data-outcome="ok"] { border-left-color: var(--stbd); }
+  .hop-trace[data-outcome="fallback"] { border-left-color: var(--magenta-d); }
+  .hop-trace[data-outcome="blocked"],
+  .hop-trace[data-outcome="exhausted"] { border-left-color: var(--port); }
+  .hop-trace strong { color: var(--white); }
+
+  /* KPI Strip */
+  .kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .kpi-cell {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    padding: 11px 12px;
+  }
+  .kpi-k {
+    font: 500 11px/1.2 var(--data);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .kpi-v {
+    font: 600 20px/1.15 var(--data);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi-v.is-ok { color: var(--stbd); }
+  .kpi-v.is-warn { color: var(--port); }
+  .kpi-v.is-accent { color: var(--accent); }
+
+  /* SQLite Ledger Table */
+  .ledger-sql-bar {
+    padding: 9px 14px;
+    background: var(--code-bg);
+    color: var(--mist);
+    font: 400 12px/1.45 var(--data);
+    border-bottom: 1px solid var(--rule-d);
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .ledger-sql-bar .tok-hi { color: var(--magenta-d); }
+  .ledger-table-wrap {
+    max-height: 290px;
+    overflow: auto;
+  }
+  .ledger-table {
+    width: 100%;
+    border-collapse: collapse;
+    font: 400 12.5px/1.4 var(--data);
+    font-variant-numeric: tabular-nums;
+  }
+  .ledger-table th,
+  .ledger-table td {
+    padding: 8px 10px;
+    text-align: left;
+    border-bottom: 1px solid var(--rule);
+    white-space: nowrap;
+  }
+  .ledger-table th {
+    position: sticky;
+    top: 0;
+    background: var(--surface);
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    border-bottom: 2px solid var(--rule);
+    z-index: 1;
+  }
+  .ledger-table tbody tr:hover {
+    background: var(--surface-tint);
+  }
+  .ledger-pill {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .ledger-pill-ok {
+    background: rgba(47, 174, 116, 0.16);
+    color: var(--stbd);
+  }
+  .ledger-pill-fb {
+    background: rgba(194, 38, 111, 0.14);
+    color: var(--accent);
+  }
+  .ledger-pill-err {
+    background: rgba(224, 72, 62, 0.16);
+    color: var(--port);
+  }
+  .ledger-empty {
+    padding: 24px 16px;
+    text-align: center;
+    font: 400 13px/1.5 var(--data);
+    color: var(--muted);
+  }
+  .ledger-footnote {
+    padding: 10px 14px;
+    border-top: 1px solid var(--rule);
+    font-size: 13px;
+    color: var(--muted);
+    background: var(--bg);
+  }
+  .ledger-footnote code { font-size: 0.9em; }
+
+  /* Code Panel */
+  .adm-panel-body pre[hidden] { display: none; }
+
+  .adm-footer-links {
+    display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13.5px;
+  }
+  .adm-footer-links a { color: var(--mist); text-decoration: none; }
+  .adm-footer-links a:hover { color: var(--white); text-decoration: underline; }
+  .adm-footer-meta a { color: var(--mist); text-decoration: none; }
+  .adm-footer-meta a:hover { color: var(--white); text-decoration: underline; }
+
+  @media (max-width: 960px) {
+    .sim-grid { grid-template-columns: 1fr; }
+    .kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 720px) {
+    .hop-flow {
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+    .hop-arrow { transform: rotate(90deg); height: 18px; }
+    .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+
+<div class="adm-hero-band">
+  <div class="adm-wrap">
+    <header class="adm-nav">
+      <a class="adm-brand" href="./">
+        <img class="adm-brand-mark" src="lyra-forge-favicon.svg" alt="" width="24" height="24" aria-hidden="true">
+        <span class="adm-brand-name">somm</span>
+        <span class="adm-ver">v0.34.2 beta</span>
+      </a>
+      <nav class="adm-nav-links" aria-label="Primary navigation">
+        <a href="./">Overview</a>
+        <a href="simulator.html" aria-current="page">Simulator</a>
+        <a href="vs-litellm.html">vs. LiteLLM</a>
+        <a href="components.html">Components</a>
+        <a href="glossary.html">Glossary</a>
+        <a href="why.html">Why</a>
+        <a href="errors/" aria-label="Error codes">Errors</a>
+        <a href="https://github.com/lavallee/somm" rel="noopener">GitHub</a>
+        <button type="button" class="adm-theme-btn" id="theme-toggle" aria-label="Toggle Day and Night Watch theme">Night Watch</button>
+      </nav>
+    </header>
+
+    <section class="adm-hero" aria-label="Simulator introduction">
+      <p class="adm-eyebrow">Interactive Routing &amp; Budget Sandbox · Zero API Keys</p>
+      <h1>Routing, Fallback &amp; Budget Simulator</h1>
+      <p class="adm-lede">
+        Inject <code>429</code> rate limits or timeouts, tighten the daily USD cap, and watch <code>somm.llm()</code> route across providers, enforce fail-closed <code>SommBudgetExceeded</code> gates before dispatch, and append each call to a SQLite <code>calls</code> ledger.
+      </p>
+    </section>
+  </div>
+</div>
+
+<main class="adm-main">
+  <section id="workbench" class="adm-section" aria-label="Interactive routing and budget simulator">
+    <div class="adm-wrap">
+      <div class="sim-grid">
+        <!-- Controls -->
+        <aside class="sim-card" aria-label="Simulator controls">
+          <div class="sim-card-head">
+            <h2 class="sim-card-title">Policy &amp; Fault Controls</h2>
+            <span class="sim-card-sub">live state</span>
+          </div>
+          <div class="sim-card-body">
+            <div class="sim-field">
+              <div class="sim-label-row">
+                <span class="sim-label" id="lbl-workload">Workload</span>
+                <span class="sim-val" id="val-workload">summarize</span>
+              </div>
+              <div class="sim-seg" role="group" aria-labelledby="lbl-workload">
+                <button type="button" class="sim-seg-btn" data-workload="triage" aria-pressed="false">triage</button>
+                <button type="button" class="sim-seg-btn" data-workload="summarize" aria-pressed="true">summarize</button>
+                <button type="button" class="sim-seg-btn" data-workload="extract" aria-pressed="false">extract</button>
+              </div>
+              <div class="sim-workload-meta" id="workload-meta">
+                ~96 tok in / 28 tok out · primary $0.0002 (~24ms) · fallback $0.0004 (~44ms)
+              </div>
+            </div>
+
+            <div class="sim-field">
+              <div class="sim-label-row">
+                <span class="sim-label" id="lbl-primary">primary-fast</span>
+                <span class="sim-val" id="val-primary">healthy</span>
+              </div>
+              <div class="sim-seg" role="group" aria-labelledby="lbl-primary">
+                <button type="button" class="sim-seg-btn" data-primary="healthy" data-tone="ok" aria-pressed="true">healthy</button>
+                <button type="button" class="sim-seg-btn" data-primary="429" data-tone="warn" aria-pressed="false">429 rate-limited</button>
+                <button type="button" class="sim-seg-btn" data-primary="timeout" data-tone="warn" aria-pressed="false">timeout</button>
+              </div>
+            </div>
+
+            <div class="sim-field">
+              <div class="sim-label-row">
+                <span class="sim-label" id="lbl-fallback">fallback-reliable</span>
+                <span class="sim-val" id="val-fallback">healthy</span>
+              </div>
+              <div class="sim-seg" role="group" aria-labelledby="lbl-fallback">
+                <button type="button" class="sim-seg-btn" data-fallback="healthy" data-tone="ok" aria-pressed="true">healthy</button>
+                <button type="button" class="sim-seg-btn" data-fallback="429" data-tone="warn" aria-pressed="false">429</button>
+              </div>
+            </div>
+
+            <div class="sim-field">
+              <div class="sim-label-row">
+                <label class="sim-label" for="budget-slider">Daily Budget Cap</label>
+                <span class="sim-val" id="val-budget">$0.0025</span>
+              </div>
+              <input type="range" id="budget-slider" class="sim-range" min="0.0005" max="0.0100" step="0.0005" value="0.0025" aria-describedby="budget-caption">
+              <div class="sim-meter-track" aria-hidden="true">
+                <div class="sim-meter-fill" id="budget-meter-fill"></div>
+              </div>
+              <div class="sim-meter-caption" id="budget-caption">
+                <span id="budget-spent-label">spent $0.0006</span>
+                <span id="budget-pct-label">24% of cap</span>
+              </div>
+            </div>
+
+            <div class="sim-actions">
+              <button type="button" class="sim-btn-run" id="btn-run-1">Run 1 Call</button>
+              <button type="button" class="sim-btn-sec" id="btn-run-5">Run 5-Call Burst</button>
+              <button type="button" class="sim-btn-sec" id="btn-reset">Reset Ledger</button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Visualization Stage -->
+        <div class="sim-stage-stack">
+          <!-- Routing Hop Visualizer -->
+          <div class="hop-panel" aria-label="Live routing hop visualization">
+            <div class="hop-panel-bar">
+              <span class="adm-panel-meta">Routing Path · <span id="hop-header-label">pre-seeded with uvx somm demo (3 calls)</span></span>
+              <span class="adm-panel-meta" id="hop-badge">budget_fail_closed=True</span>
+            </div>
+            <div class="hop-panel-body">
+              <div class="hop-flow" role="list" aria-label="Call routing hops">
+                <div class="hop-node" id="hop-entry" data-state="active" role="listitem">
+                  <span class="hop-node-kicker">1 · Entry</span>
+                  <span class="hop-node-name" id="hop-entry-name">somm.llm(workload="summarize")</span>
+                  <span class="hop-node-status" id="hop-entry-status">ready</span>
+                </div>
+                <div class="hop-arrow" id="arr-1" data-state="active" aria-hidden="true">&#8594;</div>
+
+                <div class="hop-node" id="hop-budget" data-state="ok" role="listitem">
+                  <span class="hop-node-kicker">2 · Budget Gate</span>
+                  <span class="hop-node-name">fail-closed cap</span>
+                  <span class="hop-node-status" id="hop-budget-status">$0.0006 &lt; $0.0025</span>
+                </div>
+                <div class="hop-arrow" id="arr-2" data-state="ok" aria-hidden="true">&#8594;</div>
+
+                <div class="hop-node" id="hop-primary" data-state="fail" role="listitem">
+                  <span class="hop-node-kicker">3 · Primary</span>
+                  <span class="hop-node-name">primary-fast</span>
+                  <span class="hop-node-status" id="hop-primary-status">429 rate-limited</span>
+                </div>
+                <div class="hop-arrow" id="arr-3" data-state="active" aria-hidden="true">&#8594;</div>
+
+                <div class="hop-node" id="hop-fallback" data-state="ok" role="listitem">
+                  <span class="hop-node-kicker">4 · Fallback</span>
+                  <span class="hop-node-name">fallback-reliable</span>
+                  <span class="hop-node-status" id="hop-fallback-status">200 OK · 44ms</span>
+                </div>
+              </div>
+
+              <div class="hop-trace" id="hop-trace" data-outcome="fallback" role="status" aria-live="polite">
+                <strong>Seeded call #3:</strong> <code>summarize</code> &#8594; budget ok ($0.0002 &lt; $0.0025) &#8594; <code>primary-fast</code> 429 rate-limited &#8594; <code>fallback-reliable</code> (<code>demo-reliable-1</code>) 200 OK in 44ms ($0.0004).
+              </div>
+            </div>
+          </div>
+
+          <!-- KPI Strip -->
+          <div class="kpi-strip" role="region" aria-label="Live ledger metrics">
+            <div class="kpi-cell">
+              <div class="kpi-k">Calls</div>
+              <div class="kpi-v" id="kpi-calls">3</div>
+            </div>
+            <div class="kpi-cell">
+              <div class="kpi-k">OK</div>
+              <div class="kpi-v is-ok" id="kpi-ok">3</div>
+            </div>
+            <div class="kpi-cell">
+              <div class="kpi-k">Fallbacks</div>
+              <div class="kpi-v is-accent" id="kpi-fallbacks">1</div>
+            </div>
+            <div class="kpi-cell">
+              <div class="kpi-k">Blocked</div>
+              <div class="kpi-v" id="kpi-blocked">0</div>
+            </div>
+            <div class="kpi-cell">
+              <div class="kpi-k">Cumulative</div>
+              <div class="kpi-v" id="kpi-usd">$0.0006</div>
+            </div>
+            <div class="kpi-cell">
+              <div class="kpi-k">p50 Latency</div>
+              <div class="kpi-v" id="kpi-p50">18ms</div>
+            </div>
+          </div>
+
+          <!-- SQLite Ledger Table -->
+          <div class="sim-card" aria-label="SQLite calls ledger table">
+            <div class="sim-card-head">
+              <h2 class="sim-card-title">SQLite Ledger · .somm/calls.sqlite</h2>
+              <span class="sim-card-sub" id="ledger-row-count">3 rows</span>
+            </div>
+            <div class="ledger-sql-bar">
+              <span class="tok-dim">sqlite&gt;</span> <span class="tok-hi">SELECT</span> id, workload, provider, model, outcome, fallback_used, tokens_in, tokens_out, latency_ms, cost_usd <span class="tok-hi">FROM</span> calls <span class="tok-hi">ORDER BY</span> id <span class="tok-hi">DESC</span>;
+            </div>
+            <div class="ledger-table-wrap" tabindex="0">
+              <table class="ledger-table">
+                <thead>
+                  <tr>
+                    <th scope="col">id</th>
+                    <th scope="col">workload</th>
+                    <th scope="col">provider</th>
+                    <th scope="col">model</th>
+                    <th scope="col">outcome</th>
+                    <th scope="col">fallback</th>
+                    <th scope="col">tok_in/out</th>
+                    <th scope="col">ms</th>
+                    <th scope="col">cost_usd</th>
+                  </tr>
+                </thead>
+                <tbody id="ledger-tbody"></tbody>
+              </table>
+              <div class="ledger-empty" id="ledger-empty" hidden>
+                Ledger is empty (0 rows). Click <strong>Run 1 Call</strong> or <strong>Run 5-Call Burst</strong> to record calls.
+              </div>
+            </div>
+            <div class="ledger-footnote">
+              Matches <code>somm</code>'s real fail-closed contract: <code>SommBudgetExceeded</code> refuses calls <strong>before dispatch</strong> (no spend, no <code>calls</code> row written); provider failures that exhaust the chain write an error row.
+            </div>
+          </div>
+
+          <!-- Copyable Code Panel -->
+          <div class="adm-panel" aria-label="Matching CLI and Python code">
+            <div class="adm-panel-bar">
+              <div class="adm-tabs" role="tablist" aria-label="Code snippet views">
+                <button type="button" class="adm-tab" role="tab" id="tab-py" aria-controls="code-py" aria-selected="true">somm.llm() Python</button>
+                <button type="button" class="adm-tab" role="tab" id="tab-cli" aria-controls="code-cli" aria-selected="false">uvx somm demo</button>
+                <button type="button" class="adm-tab" role="tab" id="tab-sql" aria-controls="code-sql" aria-selected="false">sqlite3 inspect</button>
+              </div>
+              <button type="button" class="adm-copy-btn" id="code-copy">Copy</button>
+            </div>
+            <div class="adm-panel-body">
+              <pre role="tabpanel" id="code-py" aria-labelledby="tab-py"></pre>
+              <pre role="tabpanel" id="code-cli" aria-labelledby="tab-cli" hidden></pre>
+              <pre role="tabpanel" id="code-sql" aria-labelledby="tab-sql" hidden></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="mechanics" class="adm-section">
+    <div class="adm-wrap">
+      <h2>How this maps to real somm</h2>
+      <p class="adm-section-lead">
+        Every behavior in the sandbox above mirrors the in-process routing, budget gate, and SQLite schema shipped in <code>somm v0.34.2</code>.
+      </p>
+
+      <ul class="adm-rows">
+        <li class="adm-row">
+          <h3>Pre-dispatch budget gate</h3>
+          <p>
+            When <code>SOMM_BUDGET_FAIL_CLOSED=1</code> (or <code>budget_fail_closed=True</code>) is enabled and a workload's committed daily spend reaches <code>budget_cap_usd_daily</code>, <code>somm</code> raises <a href="errors/"><code>SommBudgetExceeded</code></a> (<code>SOMM_BUDGET_EXCEEDED</code>) before opening a socket. It is fatal and non-transient so the router never cools a provider or falls through to defeat the cap.
+          </p>
+        </li>
+        <li class="adm-row">
+          <h3>Ordered fallback &amp; cooldowns</h3>
+          <p>
+            Transient provider faults (<code>429</code> rate limits, upstream <code>5xx</code>, or timeouts) record the attempt, place the failing <code>(provider, model)</code> into a persisted cooldown window, and advance to the next eligible route. If every route fails, <code>somm</code> raises <code>SommProvidersExhausted</code>.
+          </p>
+        </li>
+        <li class="adm-row">
+          <h3>Plain SQLite you own</h3>
+          <p>
+            Run <code>uvx somm demo --keep-db --db-path /tmp/demo.sqlite</code> locally with zero API keys to reproduce the seeded 3-call run (including the <code>429</code> fallback on <code>summarize</code>) and inspect the exact <code>calls</code> table with <code>sqlite3</code>.
+          </p>
+        </li>
+      </ul>
+
+      <aside class="adm-source">
+        <strong>Next steps:</strong> Read <a href="vs-litellm.html">somm vs. LiteLLM</a> for the architectural trade-offs, explore <a href="components.html">components</a> for cooldowns and data boundaries, or jump to <a href="./#install">Install</a> to add <code>somm</code> to a Python project.
+      </aside>
+    </div>
+  </section>
+</main>
+
+<footer class="adm-footer">
+  <div class="adm-wrap">
+    <div class="adm-footer-top">
+      <a class="adm-footer-brand" href="https://lyra-forge.com" rel="noopener">
+        <img class="adm-brand-mark" src="lyra-forge-favicon.svg" alt="" width="24" height="24" aria-hidden="true">
+        <span>Lyra Forge OSS</span>
+      </a>
+      <nav class="adm-footer-links" aria-label="somm links">
+        <a href="./">Overview</a>
+        <a href="simulator.html">Simulator</a>
+        <a href="vs-litellm.html">vs. LiteLLM</a>
+        <a href="https://github.com/lavallee/somm" rel="noopener">GitHub</a>
+        <a href="https://pypi.org/project/somm/" rel="noopener">PyPI</a>
+        <a href="https://github.com/lavallee/somm/blob/main/LICENSE" rel="noopener">MIT</a>
+        <a href="https://github.com/lavallee/somm/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
+        <a href="glossary.html">Glossary</a>
+        <a href="errors/">Errors</a>
+        <a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" rel="noopener">llms.txt</a>
+      </nav>
+    </div>
+
+    <ul class="adm-siblings" aria-label="Lyra Forge Tier 1 OSS tools">
+      <li><a href="https://lavallee.github.io/somm/" aria-current="page">somm</a></li>
+      <li><a href="https://lavallee.github.io/milton/">milton</a></li>
+      <li><a href="https://lavallee.github.io/vizier/">vizier</a></li>
+      <li><a href="https://lavallee.github.io/artoo/">artoo</a></li>
+      <li><a href="https://lavallee.github.io/daymark/">daymark</a></li>
+      <li><a href="https://lavallee.github.io/spindle/">spindle</a></li>
+      <li><a href="https://lavallee.github.io/toucan/">toucan</a></li>
+      <li><a href="https://lavallee.github.io/flip/">flip</a></li>
+      <li><a href="https://lavallee.github.io/yoinker/">yoinker</a></li>
+      <li><a href="https://lavallee.github.io/leyline/">leyline</a></li>
+    </ul>
+
+    <div class="adm-footer-meta">
+      <span><a href="https://lyra-forge.com" rel="noopener">lyra-forge.com</a> · <a href="https://lavallee.github.io" rel="noopener">lavallee.github.io</a> · <a href="https://github.com/lavallee/somm" rel="noopener">GitHub</a> · <a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" rel="noopener">llms.txt</a></span>
+      <span>No beacon, no cloud account, zero CDN dependencies.</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+(() => {
+  "use strict";
+
+  /* Day / Night Watch theme toggle */
+  const root = document.documentElement;
+  const themeBtn = document.getElementById("theme-toggle");
+  function updateThemeLabel() {
+    if (!themeBtn) return;
+    const dark = root.getAttribute("data-theme") === "dark";
+    themeBtn.textContent = dark ? "Day Watch" : "Night Watch";
+    themeBtn.setAttribute("aria-pressed", String(dark));
+  }
+  updateThemeLabel();
+  if (themeBtn) {
+    themeBtn.addEventListener("click", () => {
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      if (next === "dark") {
+        root.setAttribute("data-theme", "dark");
+      } else {
+        root.removeAttribute("data-theme");
+      }
+      try { localStorage.setItem("adm-theme", next); } catch (_) {}
+      updateThemeLabel();
+    });
+  }
+
+  /* Workload profiles (deterministic micro-jitter for realistic burst variance) */
+  const WORKLOADS = {
+    triage: {
+      prompt: "Classify ticket priority: checkout timeout on Safari",
+      tokIn: 40, tokOut: 14,
+      primaryCost: 0.0001, primaryMs: 17,
+      fallbackCost: 0.0003, fallbackMs: 38
+    },
+    summarize: {
+      prompt: "Summarize incident timeline in 3 bullet points",
+      tokIn: 96, tokOut: 28,
+      primaryCost: 0.0002, primaryMs: 24,
+      fallbackCost: 0.0004, fallbackMs: 44
+    },
+    extract: {
+      prompt: "Extract invoice_id, vendor, and total_usd as JSON",
+      tokIn: 140, tokOut: 48,
+      primaryCost: 0.0003, primaryMs: 31,
+      fallbackCost: 0.0006, fallbackMs: 58
+    }
+  };
+
+  const state = {
+    workload: "summarize",
+    primaryHealth: "healthy",   /* healthy | 429 | timeout */
+    fallbackHealth: "healthy",  /* healthy | 429 */
+    budgetCap: 0.0025,
+    totalCalls: 0,
+    okCalls: 0,
+    fallbackCalls: 0,
+    blockedCalls: 0,
+    cumulativeUsd: 0,
+    nextRowId: 1,
+    rows: [],
+    lastHop: null
+  };
+
+  /* DOM refs */
+  const elWorkloadVal = document.getElementById("val-workload");
+  const elWorkloadMeta = document.getElementById("workload-meta");
+  const elPrimaryVal = document.getElementById("val-primary");
+  const elFallbackVal = document.getElementById("val-fallback");
+  const elBudgetVal = document.getElementById("val-budget");
+  const elBudgetSlider = document.getElementById("budget-slider");
+  const elMeterFill = document.getElementById("budget-meter-fill");
+  const elSpentLabel = document.getElementById("budget-spent-label");
+  const elPctLabel = document.getElementById("budget-pct-label");
+
+  const elHopHeader = document.getElementById("hop-header-label");
+  const elHopEntry = document.getElementById("hop-entry");
+  const elHopEntryName = document.getElementById("hop-entry-name");
+  const elHopEntryStatus = document.getElementById("hop-entry-status");
+  const elHopBudget = document.getElementById("hop-budget");
+  const elHopBudgetStatus = document.getElementById("hop-budget-status");
+  const elHopPrimary = document.getElementById("hop-primary");
+  const elHopPrimaryStatus = document.getElementById("hop-primary-status");
+  const elHopFallback = document.getElementById("hop-fallback");
+  const elHopFallbackStatus = document.getElementById("hop-fallback-status");
+  const elArr1 = document.getElementById("arr-1");
+  const elArr2 = document.getElementById("arr-2");
+  const elArr3 = document.getElementById("arr-3");
+  const elHopTrace = document.getElementById("hop-trace");
+
+  const elKpiCalls = document.getElementById("kpi-calls");
+  const elKpiOk = document.getElementById("kpi-ok");
+  const elKpiFallbacks = document.getElementById("kpi-fallbacks");
+  const elKpiBlocked = document.getElementById("kpi-blocked");
+  const elKpiUsd = document.getElementById("kpi-usd");
+  const elKpiP50 = document.getElementById("kpi-p50");
+
+  const elLedgerTbody = document.getElementById("ledger-tbody");
+  const elLedgerEmpty = document.getElementById("ledger-empty");
+  const elLedgerCount = document.getElementById("ledger-row-count");
+
+  const elCodePy = document.getElementById("code-py");
+  const elCodeCli = document.getElementById("code-cli");
+  const elCodeSql = document.getElementById("code-sql");
+  const elCodeCopy = document.getElementById("code-copy");
+
+  function fmtUsd(v) {
+    return "$" + v.toFixed(4);
+  }
+
+  function jitter(base, step) {
+    const offsets = [-2, 0, 1, -1, 2];
+    const delta = offsets[step % offsets.length];
+    return Math.max(4, base + delta);
+  }
+
+  function computeP50(rows) {
+    const latencies = rows
+      .filter(r => typeof r.latency_ms === "number" && r.latency_ms > 0)
+      .map(r => r.latency_ms)
+      .sort((a, b) => a - b);
+    if (!latencies.length) return "—";
+    const mid = Math.floor(latencies.length / 2);
+    const val = latencies.length % 2 === 1
+      ? latencies[mid]
+      : Math.round((latencies[mid - 1] + latencies[mid]) / 2);
+    return val + "ms";
+  }
+
+  function seedDemoLedger() {
+    state.totalCalls = 3;
+    state.okCalls = 3;
+    state.fallbackCalls = 1;
+    state.blockedCalls = 0;
+    state.cumulativeUsd = 0.0006;
+    state.nextRowId = 4;
+    state.rows = [
+      {
+        id: 1, workload: "triage", provider: "primary-fast", model: "demo-fast-1",
+        outcome: "ok", fallback_used: false, tokens_in: 42, tokens_out: 14,
+        latency_ms: 18, cost_usd: 0.0001
+      },
+      {
+        id: 2, workload: "triage", provider: "primary-fast", model: "demo-fast-1",
+        outcome: "ok", fallback_used: false, tokens_in: 38, tokens_out: 13,
+        latency_ms: 16, cost_usd: 0.0001
+      },
+      {
+        id: 3, workload: "summarize", provider: "fallback-reliable", model: "demo-reliable-1",
+        outcome: "ok", fallback_used: true, tokens_in: 96, tokens_out: 28,
+        latency_ms: 44, cost_usd: 0.0004
+      }
+    ];
+    state.lastHop = {
+      header: "pre-seeded with uvx somm demo (3 calls)",
+      workload: "summarize",
+      entryState: "active", entryStatus: "call #3",
+      arr1: "ok",
+      budgetState: "ok", budgetStatus: "$0.0002 < " + fmtUsd(state.budgetCap),
+      arr2: "ok",
+      primaryState: "fail", primaryStatus: "429 rate-limited",
+      arr3: "active",
+      fallbackState: "ok", fallbackStatus: "200 OK · 44ms",
+      outcome: "fallback",
+      traceHtml: "<strong>Seeded call #3:</strong> <code>summarize</code> &#8594; budget ok ($0.0002 &lt; " +
+        fmtUsd(state.budgetCap) + ") &#8594; <code>primary-fast</code> 429 rate-limited &#8594; " +
+        "<code>fallback-reliable</code> (<code>demo-reliable-1</code>) 200 OK in 44ms ($0.0004)."
+    };
+  }
+
+  function simulateOneCall() {
+    const wName = state.workload;
+    const spec = WORKLOADS[wName];
+    state.totalCalls += 1;
+    const callNum = state.totalCalls;
+    const spentBefore = Number(state.cumulativeUsd.toFixed(6));
+    const cap = Number(state.budgetCap.toFixed(6));
+
+    /* 1. Fail-closed pre-dispatch budget gate */
+    if (spentBefore >= cap) {
+      state.blockedCalls += 1;
+      state.lastHop = {
+        header: "call #" + callNum + " · refused pre-dispatch",
+        workload: wName,
+        entryState: "active", entryStatus: "call #" + callNum,
+        arr1: "fail",
+        budgetState: "fail", budgetStatus: "SommBudgetExceeded",
+        arr2: "idle",
+        primaryState: "idle", primaryStatus: "not called",
+        arr3: "idle",
+        fallbackState: "idle", fallbackStatus: "not called",
+        outcome: "blocked",
+        traceHtml: "<strong>SommBudgetExceeded (SOMM_BUDGET_EXCEEDED):</strong> workload <code>" +
+          wName + "</code> has spent " + fmtUsd(spentBefore) + " today, at/over cap " +
+          fmtUsd(cap) + ". Blocked before dispatch (no spend, no <code>calls</code> row written)."
+      };
+      return;
+    }
+
+    const tokIn = Math.max(12, spec.tokIn + ((callNum % 3) - 1) * 4);
+    const tokOut = Math.max(6, spec.tokOut + ((callNum % 3) - 1) * 2);
+
+    /* 2. Primary attempt */
+    if (state.primaryHealth === "healthy") {
+      const ms = jitter(spec.primaryMs, callNum);
+      const cost = spec.primaryCost;
+      state.okCalls += 1;
+      state.cumulativeUsd = Number((state.cumulativeUsd + cost).toFixed(6));
+      state.rows.push({
+        id: state.nextRowId++,
+        workload: wName,
+        provider: "primary-fast",
+        model: "demo-fast-1",
+        outcome: "ok",
+        fallback_used: false,
+        tokens_in: tokIn,
+        tokens_out: tokOut,
+        latency_ms: ms,
+        cost_usd: cost
+      });
+      state.lastHop = {
+        header: "call #" + callNum + " · primary route succeeded",
+        workload: wName,
+        entryState: "active", entryStatus: "call #" + callNum,
+        arr1: "ok",
+        budgetState: "ok", budgetStatus: fmtUsd(spentBefore) + " < " + fmtUsd(cap),
+        arr2: "ok",
+        primaryState: "ok", primaryStatus: "200 OK · " + ms + "ms",
+        arr3: "idle",
+        fallbackState: "idle", fallbackStatus: "standby",
+        outcome: "ok",
+        traceHtml: "<strong>Call #" + callNum + " OK:</strong> <code>" + wName +
+          "</code> &#8594; budget ok (" + fmtUsd(spentBefore) + " &lt; " + fmtUsd(cap) +
+          ") &#8594; <code>primary-fast</code> (<code>demo-fast-1</code>) 200 OK in " +
+          ms + "ms (" + fmtUsd(cost) + ")."
+      };
+      return;
+    }
+
+    /* Primary failed with 429 or timeout -> try fallback */
+    const primaryReason = state.primaryHealth === "429" ? "429 rate-limited" : "timeout (5000ms)";
+    const primaryFaultMs = state.primaryHealth === "429" ? 11 : 5000;
+
+    if (state.fallbackHealth === "healthy") {
+      const ms = jitter(spec.fallbackMs, callNum);
+      const cost = spec.fallbackCost;
+      state.okCalls += 1;
+      state.fallbackCalls += 1;
+      state.cumulativeUsd = Number((state.cumulativeUsd + cost).toFixed(6));
+      state.rows.push({
+        id: state.nextRowId++,
+        workload: wName,
+        provider: "fallback-reliable",
+        model: "demo-reliable-1",
+        outcome: "ok",
+        fallback_used: true,
+        tokens_in: tokIn,
+        tokens_out: tokOut,
+        latency_ms: ms,
+        cost_usd: cost
+      });
+      state.lastHop = {
+        header: "call #" + callNum + " · recovered via fallback",
+        workload: wName,
+        entryState: "active", entryStatus: "call #" + callNum,
+        arr1: "ok",
+        budgetState: "ok", budgetStatus: fmtUsd(spentBefore) + " < " + fmtUsd(cap),
+        arr2: "ok",
+        primaryState: "fail", primaryStatus: primaryReason,
+        arr3: "active",
+        fallbackState: "ok", fallbackStatus: "200 OK · " + ms + "ms",
+        outcome: "fallback",
+        traceHtml: "<strong>Call #" + callNum + " Fallback OK:</strong> <code>" + wName +
+          "</code> &#8594; <code>primary-fast</code> " + primaryReason + " (cooled) &#8594; " +
+          "<code>fallback-reliable</code> (<code>demo-reliable-1</code>) 200 OK in " +
+          ms + "ms (" + fmtUsd(cost) + ")."
+      };
+      return;
+    }
+
+    /* Both providers failed -> SommProvidersExhausted + error ledger row */
+    state.rows.push({
+      id: state.nextRowId++,
+      workload: wName,
+      provider: "fallback-reliable",
+      model: "demo-reliable-1",
+      outcome: "rate_limited",
+      fallback_used: true,
+      tokens_in: 0,
+      tokens_out: 0,
+      latency_ms: primaryFaultMs + 14,
+      cost_usd: 0.0
+    });
+    state.lastHop = {
+      header: "call #" + callNum + " · SommProvidersExhausted",
+      workload: wName,
+      entryState: "active", entryStatus: "call #" + callNum,
+      arr1: "ok",
+      budgetState: "ok", budgetStatus: fmtUsd(spentBefore) + " < " + fmtUsd(cap),
+      arr2: "fail",
+      primaryState: "fail", primaryStatus: primaryReason,
+      arr3: "fail",
+      fallbackState: "fail", fallbackStatus: "429 · exhausted",
+      outcome: "exhausted",
+      traceHtml: "<strong>SommProvidersExhausted (SOMM_PROVIDERS_EXHAUSTED):</strong> <code>primary-fast</code> " +
+        primaryReason + " and <code>fallback-reliable</code> returned 429. Failure row recorded in <code>calls</code> ($0.0000)."
+    };
+  }
+
+  function renderControls() {
+    const spec = WORKLOADS[state.workload];
+    elWorkloadVal.textContent = state.workload;
+    elWorkloadMeta.textContent =
+      "~" + spec.tokIn + " tok in / " + spec.tokOut + " tok out · primary " +
+      fmtUsd(spec.primaryCost) + " (~" + spec.primaryMs + "ms) · fallback " +
+      fmtUsd(spec.fallbackCost) + " (~" + spec.fallbackMs + "ms)";
+
+    elPrimaryVal.textContent = state.primaryHealth === "429" ? "429 rate-limited" : state.primaryHealth;
+    elFallbackVal.textContent = state.fallbackHealth;
+    elBudgetVal.textContent = fmtUsd(state.budgetCap);
+
+    const pct = state.budgetCap > 0 ? Math.min(100, Math.round((state.cumulativeUsd / state.budgetCap) * 100)) : 100;
+    elMeterFill.style.width = pct + "%";
+    elMeterFill.classList.remove("is-near", "is-over");
+    if (state.cumulativeUsd >= state.budgetCap) {
+      elMeterFill.classList.add("is-over");
+    } else if (pct >= 75) {
+      elMeterFill.classList.add("is-near");
+    }
+    elSpentLabel.textContent = "spent " + fmtUsd(state.cumulativeUsd);
+    elPctLabel.textContent = state.cumulativeUsd >= state.budgetCap
+      ? "cap reached (fail-closed)"
+      : pct + "% of cap";
+  }
+
+  function renderHops() {
+    const h = state.lastHop;
+    if (!h) {
+      elHopHeader.textContent = "idle · awaiting next call";
+      elHopEntry.dataset.state = "active";
+      elHopEntryName.textContent = 'somm.llm(workload="' + state.workload + '")';
+      elHopEntryStatus.textContent = "ready";
+      elArr1.dataset.state = "";
+      elHopBudget.dataset.state = "idle";
+      elHopBudgetStatus.textContent = fmtUsd(state.cumulativeUsd) + " / " + fmtUsd(state.budgetCap);
+      elArr2.dataset.state = "";
+      elHopPrimary.dataset.state = "idle";
+      elHopPrimaryStatus.textContent = state.primaryHealth === "429" ? "429 rate-limited" : state.primaryHealth;
+      elArr3.dataset.state = "";
+      elHopFallback.dataset.state = "idle";
+      elHopFallbackStatus.textContent = state.fallbackHealth;
+      elHopTrace.dataset.outcome = "ok";
+      elHopTrace.innerHTML = "<strong>Ready:</strong> Click <strong>Run 1 Call</strong> or <strong>Run 5-Call Burst</strong> to trace routing for <code>" + state.workload + "</code>.";
+      return;
+    }
+
+    elHopHeader.textContent = h.header;
+    elHopEntry.dataset.state = h.entryState;
+    elHopEntryName.textContent = 'somm.llm(workload="' + h.workload + '")';
+    elHopEntryStatus.textContent = h.entryStatus;
+    elArr1.dataset.state = h.arr1;
+    elHopBudget.dataset.state = h.budgetState;
+    elHopBudgetStatus.textContent = h.budgetStatus;
+    elArr2.dataset.state = h.arr2;
+    elHopPrimary.dataset.state = h.primaryState;
+    elHopPrimaryStatus.textContent = h.primaryStatus;
+    elArr3.dataset.state = h.arr3;
+    elHopFallback.dataset.state = h.fallbackState;
+    elHopFallbackStatus.textContent = h.fallbackStatus;
+    elHopTrace.dataset.outcome = h.outcome;
+    elHopTrace.innerHTML = h.traceHtml;
+  }
+
+  function renderKpis() {
+    elKpiCalls.textContent = String(state.totalCalls);
+    elKpiOk.textContent = String(state.okCalls);
+    elKpiFallbacks.textContent = String(state.fallbackCalls);
+    elKpiBlocked.textContent = String(state.blockedCalls);
+    elKpiBlocked.classList.toggle("is-warn", state.blockedCalls > 0);
+    elKpiUsd.textContent = fmtUsd(state.cumulativeUsd);
+    elKpiUsd.classList.toggle("is-warn", state.cumulativeUsd >= state.budgetCap);
+    elKpiP50.textContent = computeP50(state.rows);
+  }
+
+  function renderLedger() {
+    const count = state.rows.length;
+    elLedgerCount.textContent = count + (count === 1 ? " row" : " rows");
+    elLedgerEmpty.hidden = count > 0;
+    elLedgerTbody.innerHTML = "";
+    const recent = state.rows.slice().reverse();
+    recent.forEach(r => {
+      const tr = document.createElement("tr");
+      const outcomeClass = r.outcome === "ok" ? "ledger-pill-ok" : "ledger-pill-err";
+      const fbHtml = r.fallback_used
+        ? '<span class="ledger-pill ledger-pill-fb">yes</span>'
+        : '<span class="tok-dim">no</span>';
+      tr.innerHTML =
+        "<td>" + r.id + "</td>" +
+        "<td>" + r.workload + "</td>" +
+        "<td>" + r.provider + "</td>" +
+        "<td>" + r.model + "</td>" +
+        '<td><span class="ledger-pill ' + outcomeClass + '">' + r.outcome + "</span></td>" +
+        "<td>" + fbHtml + "</td>" +
+        "<td>" + r.tokens_in + "/" + r.tokens_out + "</td>" +
+        "<td>" + r.latency_ms + "</td>" +
+        "<td>" + fmtUsd(r.cost_usd) + "</td>";
+      elLedgerTbody.appendChild(tr);
+    });
+  }
+
+  function getActiveCodeText() {
+    const capStr = state.budgetCap.toFixed(4);
+    const wName = state.workload;
+    const spec = WORKLOADS[wName];
+    const pyText =
+`import os
+import somm
+from somm.errors import SommBudgetExceeded, SommProvidersExhausted
+
+os.environ["SOMM_BUDGET_FAIL_CLOSED"] = "1"
+llm = somm.llm(project="my_app")
+llm.register_workload(name="${wName}", budget_cap_usd_daily=${capStr})
+
+try:
+    r = llm.generate("${spec.prompt}", workload="${wName}")
+    print(r.provider, r.model, r.latency_ms, f"\${r.cost_usd:.4f}")
+except SommBudgetExceeded as exc:
+    print(f"Blocked pre-dispatch: \${exc.spent_usd:.4f} >= \${exc.cap_usd:.4f}")
+except SommProvidersExhausted:
+    print("All configured providers failed or are cooling down")`;
+
+    const cliText =
+`# Run the built-in offline replay (0 API keys, includes 429 fallback)
+uvx somm demo
+
+# Keep the SQLite ledger so you can query it directly
+uvx somm demo --keep-db --db-path /tmp/demo.sqlite
+
+# Inspect summary as JSON
+uvx somm demo --json`;
+
+    const sqlText =
+`sqlite3 -header -column /tmp/demo.sqlite \\
+  "SELECT c.id, w.name AS workload, c.provider, c.model, c.outcome,
+          c.tokens_in, c.tokens_out, c.latency_ms, ROUND(c.cost_usd, 4) AS cost_usd
+   FROM calls c
+   LEFT JOIN workloads w ON w.id = c.workload_id
+   WHERE w.name = '${wName}'
+   ORDER BY c.id DESC;"`;
+
+    return { pyText, cliText, sqlText };
+  }
+
+  function renderCode() {
+    const { pyText, cliText, sqlText } = getActiveCodeText();
+    elCodePy.textContent = pyText;
+    elCodeCli.textContent = cliText;
+    elCodeSql.textContent = sqlText;
+  }
+
+  function renderAll() {
+    renderControls();
+    renderHops();
+    renderKpis();
+    renderLedger();
+    renderCode();
+  }
+
+  /* Bind segmented buttons */
+  document.querySelectorAll("[data-workload]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.workload = btn.dataset.workload;
+      document.querySelectorAll("[data-workload]").forEach(b => {
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      renderAll();
+    });
+  });
+
+  document.querySelectorAll("[data-primary]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.primaryHealth = btn.dataset.primary;
+      document.querySelectorAll("[data-primary]").forEach(b => {
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      renderAll();
+    });
+  });
+
+  document.querySelectorAll("[data-fallback]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.fallbackHealth = btn.dataset.fallback;
+      document.querySelectorAll("[data-fallback]").forEach(b => {
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      renderAll();
+    });
+  });
+
+  elBudgetSlider.addEventListener("input", () => {
+    state.budgetCap = Number(elBudgetSlider.value);
+    renderAll();
+  });
+
+  document.getElementById("btn-run-1").addEventListener("click", () => {
+    simulateOneCall();
+    renderAll();
+  });
+
+  document.getElementById("btn-run-5").addEventListener("click", () => {
+    for (let i = 0; i < 5; i += 1) {
+      simulateOneCall();
+    }
+    renderAll();
+  });
+
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.totalCalls = 0;
+    state.okCalls = 0;
+    state.fallbackCalls = 0;
+    state.blockedCalls = 0;
+    state.cumulativeUsd = 0;
+    state.nextRowId = 1;
+    state.rows = [];
+    state.lastHop = null;
+    renderAll();
+  });
+
+  /* Code tabs & copy */
+  const tabs = document.querySelectorAll('[role="tab"]');
+  const panels = document.querySelectorAll('[role="tabpanel"]');
+  tabs.forEach((tab, idx) => {
+    tab.addEventListener("click", () => {
+      const targetId = tab.getAttribute("aria-controls");
+      tabs.forEach(t => t.setAttribute("aria-selected", String(t === tab)));
+      panels.forEach(p => { p.hidden = (p.id !== targetId); });
+      if (elCodeCopy) { elCodeCopy.textContent = "Copy"; delete elCodeCopy.dataset.copied; }
+    });
+    tab.addEventListener("keydown", e => {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        const next = e.key === "ArrowRight" ? (idx + 1) % tabs.length : (idx - 1 + tabs.length) % tabs.length;
+        tabs[next].focus();
+        tabs[next].click();
+      }
+    });
+  });
+
+  if (elCodeCopy) {
+    elCodeCopy.addEventListener("click", async () => {
+      const activePanel = Array.from(panels).find(p => !p.hidden);
+      const text = activePanel ? activePanel.textContent : "";
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (_) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      elCodeCopy.textContent = "Copied";
+      elCodeCopy.dataset.copied = "true";
+      setTimeout(() => {
+        elCodeCopy.textContent = "Copy";
+        delete elCodeCopy.dataset.copied;
+      }, 1600);
+    });
+  }
+
+  /* Initial render */
+  seedDemoLedger();
+  renderAll();
+})();
+</script>
+
+</body>
+</html>
