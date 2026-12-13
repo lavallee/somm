@@ -32,6 +32,8 @@ including what is not yet proven.
 - **Full call surface** — neutral tool calling, typed streaming, embeddings, multimodal capability routing, structured JSON (`generate_structured`), typed errors, and `decide()` for classification-shaped questions.
 - **Coding-agent harnesses & MCP** — normalized one-attempt runner for Claude Code, Codex, OpenCode, and Pi, plus 14 stdio MCP tools (`somm-mcp`) and a coding-agent skill (`somm-skill`).
 
+![somm demo](docs/demo.gif)
+
 ## Install
 
 Requires Python 3.12+. The core library (`somm` + `somm-core`) depends only on `httpx`.
