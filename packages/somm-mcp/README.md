@@ -13,3 +13,5 @@ somm_compare, somm_replay.
 ```json
 { "command": "somm-mcp", "env": { "SOMM_PROJECT": "my_app" } }
 ```
+
+<!-- mcp-name: io.github.lavallee/somm -->
