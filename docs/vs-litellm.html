@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>somm vs. LiteLLM vs. simonw/llm vs. Raw Provider SDKs — somm</title>
+<meta name="description" content="Architectural comparison of somm, LiteLLM, simonw/llm, and raw provider SDKs: where somm loses, where somm wins, ops footprint, local SQLite ledger, quota pacing, and online evals.">
+<meta property="og:title" content="somm vs. LiteLLM vs. simonw/llm vs. Raw Provider SDKs">
+<meta property="og:description" content="Answer-first architectural comparison: when to choose LiteLLM, simonw/llm, raw provider SDKs, or somm's local-first SQLite ledger and in-process Python substrate.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://lavallee.github.io/somm/vs-litellm.html">
+<meta property="og:site_name" content="somm">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="somm vs. LiteLLM vs. simonw/llm vs. Raw Provider SDKs">
+<meta name="twitter:description" content="Where somm loses (100+ provider multi-tenant proxy, interactive CLI plugins) and where somm wins (zero-hop Python substrate, local SQLite ledger, quota pacing, online evals).">
+<link rel="canonical" href="https://lavallee.github.io/somm/vs-litellm.html">
+<link rel="alternate" type="text/markdown" href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" title="somm LLM documentation">
+<link rel="icon" type="image/svg+xml" href="lyra-forge-favicon.svg">
+<link rel="stylesheet" href="admiralty-oss.css">
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-5KKW832H"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
+<script>
+try { if (localStorage.getItem("adm-theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
+</script>
+<style>
+  .adm-brand-mark { width: 24px; height: 24px; border-radius: 5px; flex-shrink: 0; }
+  .adm-nav-links a[aria-current="page"] { color: var(--white); text-decoration: underline; }
+  .adm-hero h1 { max-width: 22ch; }
+  .adm-answer-box {
+    background: var(--watch);
+    border: 1px solid var(--rule-d);
+    border-left: 3px solid var(--magenta-d);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 18px 20px;
+    margin: 0 0 28px;
+    color: var(--white);
+    font-size: 15.5px;
+    line-height: 1.55;
+  }
+  .adm-answer-box strong { color: var(--white); }
+  .adm-answer-box p { margin: 0 0 10px; color: var(--mist); }
+  .adm-answer-box p:last-child { margin-bottom: 0; }
+  .adm-answer-box code { color: var(--magenta-d); font-size: 0.9em; }
+  .adm-list { margin: 0; padding-left: 18px; color: var(--muted); }
+  .adm-list li + li { margin-top: 8px; }
+  .adm-list strong { color: var(--ink); }
+  .adm-verdict-tag {
+    display: inline-block;
+    font: 600 11.5px/1.3 var(--data);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 2px 7px;
+    border-radius: 3px;
+    margin-bottom: 6px;
+  }
+  .adm-verdict-lose {
+    background: var(--surface-tint);
+    color: var(--ink);
+    border-left: 3px solid var(--port);
+  }
+  .adm-verdict-win {
+    background: var(--surface-tint);
+    color: var(--ink);
+    border-left: 3px solid var(--stbd);
+  }
+  .adm-panel-meta { font: 500 12px/1.2 var(--data); color: var(--sounding); }
+  .tok-ok { color: var(--stbd); }
+  .tok-dim { color: var(--sounding); }
+  .tok-hi { color: var(--magenta-d); }
+  .tok-c { color: var(--sounding); }
+  .adm-footer-links {
+    display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13.5px;
+  }
+  .adm-footer-links a { color: var(--mist); text-decoration: none; }
+  .adm-footer-links a:hover { color: var(--white); text-decoration: underline; }
+  .adm-footer-meta a { color: var(--mist); text-decoration: none; }
+  .adm-footer-meta a:hover { color: var(--white); text-decoration: underline; }
+</style>
+</head>
+<body>
+
+<div class="adm-hero-band">
+  <div class="adm-wrap">
+    <header class="adm-nav">
+      <a class="adm-brand" href="./">
+        <img class="adm-brand-mark" src="lyra-forge-favicon.svg" alt="" width="24" height="24" aria-hidden="true">
+        <span class="adm-brand-name">somm</span>
+        <span class="adm-ver">v0.34.2 beta</span>
+      </a>
+      <nav class="adm-nav-links" aria-label="Primary navigation">
+        <a href="./">Overview</a>
+        <a href="vs-litellm.html" aria-current="page">vs. LiteLLM</a>
+        <a href="components.html">Components</a>
+        <a href="glossary.html">Glossary</a>
+        <a href="why.html">Why</a>
+        <a href="errors/" aria-label="Error codes">Errors</a>
+        <a href="https://github.com/lavallee/somm" rel="noopener">GitHub</a>
+        <button type="button" class="adm-theme-btn" id="theme-toggle" aria-label="Toggle Day and Night Watch theme">Night Watch</button>
+      </nav>
+    </header>
+
+    <section class="adm-hero" aria-label="Comparison summary">
+      <p class="adm-eyebrow">Architecture Comparison · LLM Substrate &amp; Routing</p>
+      <h1>somm vs. LiteLLM vs. simonw/llm vs. Raw Provider SDKs</h1>
+      <p class="adm-lede">
+        Four tools built for four different operational shapes. This page states directly where each tool wins, where <code>somm</code> loses, and how the architectures differ on latency, ops footprint, storage, and evaluation.
+      </p>
+
+      <div class="adm-answer-box" role="region" aria-label="Short answer">
+        <p><strong>Short answer:</strong></p>
+        <p>
+          Choose <strong>LiteLLM</strong> if you need a centralized, multi-tenant OpenAI-compatible HTTP proxy for 100+ providers, virtual API keys, and org RBAC.
+          Choose <strong><code>simonw/llm</code></strong> if you want an interactive terminal CLI, shell pipelines, and a broad community plugin ecosystem.
+          Choose <strong>Raw Provider SDKs</strong> if you call one vendor and need day-zero beta features with zero abstraction.
+          Choose <strong><code>somm</code></strong> if you build Python apps or coding-agent workflows across multiple projects and want a local-first SQLite ledger, budget/quota pacing, enforced data boundaries, and online shadow evals with zero proxy hop.
+        </p>
+      </div>
+
+      <div class="adm-cta-row">
+        <a class="adm-btn-primary" href="./#install">Quickstart in Python</a>
+        <a class="adm-btn-ghost" href="why.html">Why build somm?</a>
+        <a class="adm-btn-ghost" href="#where-somm-loses">Where somm loses</a>
+      </div>
+    </section>
+  </div>
+</div>
+
+<main class="adm-main">
+  <section id="matrix" class="adm-section">
+    <div class="adm-wrap">
+      <h2>Side-by-side architectural matrix</h2>
+      <p class="adm-section-lead">
+        Facts below reflect <code>somm v0.34.2</code> (MIT, Python 3.12+) compared against the standard deployment shapes of LiteLLM, <code>simonw/llm</code>, and official vendor SDKs.
+      </p>
+
+      <div class="adm-table-wrap" role="region" tabindex="0" aria-label="Architectural comparison matrix">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th scope="col">Dimension</th>
+              <th scope="col">somm</th>
+              <th scope="col">LiteLLM</th>
+              <th scope="col">simonw/llm</th>
+              <th scope="col">Raw Provider SDKs</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Primary shape</strong></td>
+              <td>In-process Python library + local SQLite ledger (optional local proxy &amp; MCP server)</td>
+              <td>Centralized HTTP gateway / proxy server + Python SDK</td>
+              <td>Interactive CLI &amp; shell-pipe tool with plugin API</td>
+              <td>Direct vendor HTTP client library (<code>anthropic</code>, <code>openai</code>, etc.)</td>
+            </tr>
+            <tr>
+              <td><strong>Ops &amp; runtime footprint</strong></td>
+              <td>Zero servers required; core depends only on <code>httpx</code>; SQLite files (<code>chmod 0600</code>)</td>
+              <td>Proxy process + Postgres (and often Redis) for keys, spend, and multi-instance state</td>
+              <td>Single Python CLI install; local SQLite <code>logs.db</code></td>
+              <td>One SDK per vendor; no state store or daemon</td>
+            </tr>
+            <tr>
+              <td><strong>Hot-path network hop</strong></td>
+              <td><strong>Zero proxy hop</strong> (direct from app process to provider API or local Ollama)</td>
+              <td>Extra network hop when using LiteLLM Proxy (zero hop only in SDK-only mode)</td>
+              <td>Direct from CLI / Python process to provider</td>
+              <td>Direct from app process to provider</td>
+            </tr>
+            <tr>
+              <td><strong>Provider coverage</strong></td>
+              <td>11 built-in (8 APIs + 3 subscription seats: <code>claude-cli</code>, <code>codex-cli</code>, <code>chatgpt</code>) + OpenAI-compatible endpoints</td>
+              <td>100+ commercial, cloud (Bedrock, Vertex, Azure), and self-hosted providers</td>
+              <td>Broad community plugin ecosystem (<code>llm install llm-...</code>)</td>
+              <td>Single vendor per SDK</td>
+            </tr>
+            <tr>
+              <td><strong>Call ledger &amp; queryability</strong></td>
+              <td>Per-project <code>.somm/calls.sqlite</code> + machine-wide mirror; every failure recorded with <code>error_detail</code>; plain SQL</td>
+              <td>Spend/request tables in Postgres or external observability sinks (Langfuse, OTel, etc.)</td>
+              <td>Local SQLite <code>logs.db</code> for CLI and <code>llm</code> Python calls</td>
+              <td>None built-in; bring your own logging and cost calculation</td>
+            </tr>
+            <tr>
+              <td><strong>Budget &amp; quota pacing</strong></td>
+              <td><code>~/.somm/plans.toml</code> for PAYG spend caps + metered subscription-seat quotas + persisted cooldowns</td>
+              <td>Virtual key budgets, team/org spend limits, rate-limit RPM/TPM enforcement</td>
+              <td>Not a focus (no workload-level budget router or cooldowns)</td>
+              <td>None built-in (vendor-side hard caps only)</td>
+            </tr>
+            <tr>
+              <td><strong>Online evals &amp; decision memory</strong></td>
+              <td>Built-in shadow grading (<code>somm loop</code>), recommendations, CI eval gates, and cross-project decision memory via 14 MCP tools</td>
+              <td>Not built-in; delegates evals and prompt optimization to external platforms</td>
+              <td>Not built-in (designed for ad-hoc prompting and logging)</td>
+              <td>Vendor-specific eval consoles only; no cross-provider memory</td>
+            </tr>
+            <tr>
+              <td><strong>Data boundaries</strong></td>
+              <td>Pre-dispatch tier check (<code>local &lt; zdr &lt; subscribed &lt; unvetted</code>); <code>PRIVATE</code> workloads stay local and skip shadow eval</td>
+              <td>Guardrails &amp; model access policies enforced at gateway layer</td>
+              <td>Manual model selection per invocation</td>
+              <td>Manual enforcement in application code</td>
+            </tr>
+            <tr>
+              <td><strong>License &amp; governance</strong></td>
+              <td>100% MIT, no <code>ee/</code> directory, no vendor account or telemetry beacon</td>
+              <td>MIT core + commercial Enterprise features (SSO, audit logs, advanced RBAC)</td>
+              <td>Apache 2.0, local-first, no account</td>
+              <td>MIT / Apache 2.0 per vendor SDK</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="where-somm-loses" class="adm-section">
+    <div class="adm-wrap">
+      <h2>Where somm loses</h2>
+      <p class="adm-section-lead">
+        Do not adopt <code>somm</code> if your primary requirement is one of the workloads below. Another tool is a better architectural fit.
+      </p>
+
+      <ul class="adm-rows">
+        <li class="adm-row">
+          <div>
+            <span class="adm-verdict-tag adm-verdict-lose">Use LiteLLM</span>
+            <h3>Centralized multi-tenant HTTP proxy for 100+ providers</h3>
+          </div>
+          <p>
+            If you run a shared platform for multiple teams or polyglot services (Go, TypeScript, Ruby, Python) that need one OpenAI-compatible gateway with virtual API keys, per-team RBAC, SSO, chargebacks, or native adapters for 100+ providers (including AWS Bedrock, Google Vertex AI, and Azure enterprise setups), use <strong>LiteLLM</strong>. <code>somm</code> ships 11 built-in providers plus generic OpenAI-compatible endpoints, and its optional <code>somm serve</code> proxy is designed for a single developer or small local fleet — not multi-tenant org governance.
+          </p>
+        </li>
+        <li class="adm-row">
+          <div>
+            <span class="adm-verdict-tag adm-verdict-lose">Use simonw/llm</span>
+            <h3>Interactive CLI prompting &amp; shell plugin ecosystem</h3>
+          </div>
+          <p>
+            If your main workflow is prompting models from the terminal, piping logs or diffs through Unix pipelines, managing prompt templates interactively, or pulling in specialized community CLI plugins (<code>llm-cmd</code>, <code>llm-fragments</code>, local embeddings plugins), use <strong><code>simonw/llm</code></strong>. <code>somm</code> includes CLI commands (<code>somm generate</code>, <code>somm status</code>, <code>somm demo</code>), but it is engineered as an application substrate rather than an interactive shell power-tool.
+          </p>
+        </li>
+        <li class="adm-row">
+          <div>
+            <span class="adm-verdict-tag adm-verdict-lose">Use Raw SDKs</span>
+            <h3>Single-vendor, day-zero beta features</h3>
+          </div>
+          <p>
+            If your project intentionally standardizes on a single vendor and depends on brand-new beta endpoints, provider-specific server tools, or exact wire-level response objects the day they launch, call <code>anthropic</code>, <code>openai</code>, or <code>google-genai</code> directly. Any multi-provider layer lags behind vendor-specific betas.
+          </p>
+        </li>
+        <li class="adm-row">
+          <div>
+            <span class="adm-verdict-tag adm-verdict-lose">Pre-1.0 status</span>
+            <h3>Frozen 1.0 APIs &amp; proven high-load proxy benchmarks</h3>
+          </div>
+          <p>
+            <code>somm</code> is <code>v0.34.2 beta</code> (pre-1.0). Its public Python API, MCP tool schemas, and service contracts are not yet frozen, and <code>somm serve</code> has no published high-concurrency load numbers yet. If you require a battle-tested, high-QPS production gateway with published throughput benchmarks today, use LiteLLM or a direct SDK.
+          </p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="where-somm-wins" class="adm-section">
+    <div class="adm-wrap">
+      <h2>Where somm wins</h2>
+      <p class="adm-section-lead">
+        <code>somm</code> is built for developers and agent builders running Python apps across multiple projects who want measurement, routing, and model memory without operating gateway infrastructure.
+      </p>
+
+      <ul class="adm-rows">
+        <li class="adm-row">
+          <div>
+            <span class="adm-verdict-tag adm-verdict-win">Zero proxy hop</span>
+            <h3>In-process Python substrate</h3>
+          </div>
+          <p>
+            <code>somm.llm(project="my_app")</code> runs directly inside your Python process with <code>httpx</code> as its only core third-party dependency. There is no gateway daemon to keep healthy, no extra HTTP hop on every completion, and no Postgres or Redis cluster required to get per-workload routing, retries, persisted cooldowns, and structured logging.
+          </p>
+        </li>
+        <li class="adm-row">
+          <div>
+            <span class="adm-verdict-tag adm-verdict-win">Local-first ledger</span>
+            <h3>SQLite you own + cross-project decision memory</h3>
+          </div>
+          <p>
+            Every call — including failures with <code>calls.error_detail</code> — lands as one row in <code>./.somm/calls.sqlite</code> (<code>chmod 0600</code>), inspectable with standard <code>sqlite3</code>. Model decisions you record are stored machine-wide and exposed to coding agents through 14 stdio MCP tools (<code>somm_advise</code>, <code>somm_record_decision</code>, <code>somm_search_decisions</code>), so project B starts from what project A actually measured.
+          </p>
+        </li>
+        <li class="adm-row">
+          <div>
+            <span class="adm-verdict-tag adm-verdict-win">Budget &amp; quota pacing</span>
+            <h3>PAYG budgets and metered subscription seats</h3>
+          </div>
+          <p>
+            <code>~/.somm/plans.toml</code> paces both pay-as-you-go API spend and metered coding-plan quotas across API providers and local subscription seats (<code>claude-cli</code>, <code>codex-cli</code>, <code>chatgpt</code>). Naming <code>provider=</code> or <code>model=</code> enforces a strict pin — <code>somm</code> never silently substitutes a different model unless <code>allow_fallback=True</code> is set explicitly.
+          </p>
+        </li>
+        <li class="adm-row">
+          <div>
+            <span class="adm-verdict-tag adm-verdict-win">Online evals</span>
+            <h3>Shadow grading &amp; closed-loop recommendations</h3>
+          </div>
+          <p>
+            Non-private workloads can sample live traffic for budget-capped shadow evaluation against a stronger reference model (<code>somm loop run</code> or a systemd user timer via <code>somm loop install</code>). Rules turn grades and cost/latency telemetry into concrete recommendations (<code>somm frontier</code>, <code>somm inbox</code>) and CI eval gates (<code>somm eval run</code>) — without shipping your prompts to a third-party SaaS tracing vendor.
+          </p>
+        </li>
+        <li class="adm-row">
+          <div>
+            <span class="adm-verdict-tag adm-verdict-win">Data boundaries</span>
+            <h3>Enforced privacy tiers before bytes leave the process</h3>
+          </div>
+          <p>
+            Prompt bodies are not stored unless opted in. Every route carries an explicit tier (<code>local &lt; zdr &lt; subscribed &lt; unvetted</code>) verified before dispatch, and <code>privacy_class=PRIVATE</code> workloads remain strictly local (e.g., Ollama) and are automatically excluded from shadow evaluation.
+          </p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="architecture" class="adm-section">
+    <div class="adm-wrap">
+      <h2>Architectural trade-offs in practice</h2>
+      <p class="adm-section-lead">
+        How these differences show up once you have three or more LLM-using repositories on the same machine.
+      </p>
+
+      <ul class="adm-rows">
+        <li class="adm-row">
+          <h3>Grafting onto existing code</h3>
+          <p>
+            With a proxy gateway, you repoint base URLs and manage virtual keys. With <code>somm</code>, you can swap one import (<code>from somm.compat import GenericLLMCompat as FooLLM</code> or <code>openai_chat_completions</code>) to start recording calls immediately, or run the optional <code>somm serve</code> HTTP proxy (<code>/v1/messages</code>, <code>/v1/chat/completions</code>, <code>/v1/responses</code>) only for programs you cannot edit.
+          </p>
+        </li>
+        <li class="adm-row">
+          <h3>Coding-agent harnesses</h3>
+          <p>
+            <code>somm</code> includes a normalized one-attempt runner for Claude Code, Codex, OpenCode, and Pi so agent runs are recorded in the same SQLite ledger beside standard API calls. Neither LiteLLM nor <code>simonw/llm</code> treats local coding-agent harness attempts as first-class ledger rows alongside Python SDK calls.
+          </p>
+        </li>
+        <li class="adm-row">
+          <h3>Offline &amp; air-gapped verification</h3>
+          <p>
+            <code>somm</code> works completely offline with local <code>ollama</code> — no account, no license key, no phone-home. You can inspect the full routing, fallback, and SQLite ledger pipeline with zero API keys in under a second:
+          </p>
+        </li>
+      </ul>
+
+      <div class="adm-panel" aria-label="Offline verification commands">
+        <div class="adm-panel-bar">
+          <span class="adm-panel-meta">Verify the SQLite ledger &amp; fallback pipeline offline · 0 API keys</span>
+        </div>
+        <div class="adm-panel-body">
+<pre><span class="tok-dim">$</span> <span class="tok-hi">uvx somm demo --keep-db --db-path /tmp/demo.sqlite</span>
+<span class="tok-dim">$</span> <span class="tok-hi">sqlite3 -header -column /tmp/demo.sqlite \
+  "SELECT w.name AS workload, c.provider, c.model, c.outcome, c.tokens_in, c.tokens_out, c.latency_ms FROM calls c LEFT JOIN workloads w ON w.id = c.workload_id;"</span>
+<span class="tok-c"># 3 rows across 2 workloads, including 1 simulated 429 fallback</span></pre>
+        </div>
+      </div>
+
+      <aside class="adm-source">
+        <strong>Further reading:</strong> See <a href="why.html">why build somm</a> for the full rationale and what is not yet proven, <a href="components.html">components</a> for the package architecture, or <a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" rel="noopener"><code>llms.txt</code></a> for the machine-readable reference.
+      </aside>
+    </div>
+  </section>
+</main>
+
+<footer class="adm-footer">
+  <div class="adm-wrap">
+    <div class="adm-footer-top">
+      <a class="adm-footer-brand" href="https://lyra-forge.com" rel="noopener">
+        <img class="adm-brand-mark" src="lyra-forge-favicon.svg" alt="" width="24" height="24" aria-hidden="true">
+        <span>Lyra Forge OSS</span>
+      </a>
+      <nav class="adm-footer-links" aria-label="somm links">
+        <a href="./">Overview</a>
+        <a href="vs-litellm.html">vs. LiteLLM</a>
+        <a href="https://github.com/lavallee/somm" rel="noopener">GitHub</a>
+        <a href="https://pypi.org/project/somm/" rel="noopener">PyPI</a>
+        <a href="https://github.com/lavallee/somm/blob/main/LICENSE" rel="noopener">MIT</a>
+        <a href="https://github.com/lavallee/somm/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
+        <a href="glossary.html">Glossary</a>
+        <a href="errors/">Errors</a>
+        <a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" rel="noopener">llms.txt</a>
+      </nav>
+    </div>
+
+    <ul class="adm-siblings" aria-label="Lyra Forge Tier 1 OSS tools">
+      <li><a href="https://lavallee.github.io/somm/" aria-current="page">somm</a></li>
+      <li><a href="https://lavallee.github.io/milton/">milton</a></li>
+      <li><a href="https://lavallee.github.io/vizier/">vizier</a></li>
+      <li><a href="https://lavallee.github.io/artoo/">artoo</a></li>
+      <li><a href="https://lavallee.github.io/daymark/">daymark</a></li>
+      <li><a href="https://lavallee.github.io/spindle/">spindle</a></li>
+      <li><a href="https://lavallee.github.io/toucan/">toucan</a></li>
+      <li><a href="https://lavallee.github.io/flip/">flip</a></li>
+      <li><a href="https://lavallee.github.io/yoinker/">yoinker</a></li>
+      <li><a href="https://lavallee.github.io/leyline/">leyline</a></li>
+    </ul>
+
+    <div class="adm-footer-meta">
+      <span><a href="https://lyra-forge.com" rel="noopener">lyra-forge.com</a> · <a href="https://lavallee.github.io" rel="noopener">lavallee.github.io</a> · <a href="https://github.com/lavallee/somm" rel="noopener">GitHub</a> · <a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" rel="noopener">llms.txt</a></span>
+      <span>No beacon, no cloud account, zero CDN dependencies.</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+(() => {
+  "use strict";
+  const root = document.documentElement;
+  const themeBtn = document.getElementById("theme-toggle");
+  function updateThemeLabel() {
+    if (!themeBtn) return;
+    const dark = root.getAttribute("data-theme") === "dark";
+    themeBtn.textContent = dark ? "Day Watch" : "Night Watch";
+    themeBtn.setAttribute("aria-pressed", String(dark));
+  }
+  updateThemeLabel();
+  if (themeBtn) {
+    themeBtn.addEventListener("click", () => {
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      if (next === "dark") {
+        root.setAttribute("data-theme", "dark");
+      } else {
+        root.removeAttribute("data-theme");
+      }
+      try { localStorage.setItem("adm-theme", next); } catch (_) {}
+      updateThemeLabel();
+    });
+  }
+})();
+</script>
+
+</body>
+</html>
