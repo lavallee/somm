@@ -1,0 +1,11 @@
+{
+  "house_version": "0.2.0",
+  "patterns": [
+    "oss-library"
+  ],
+  "schema": "spindle.house-lock/v1",
+  "skills": {
+    "forge-oss-release": "sha256:7b77860aca2209a4b31472f5b1e95f8012d6ecf1022a2fa8037382e46da63372"
+  },
+  "with_house_rules": false
+}
