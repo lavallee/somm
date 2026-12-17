@@ -7,6 +7,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Fixed
+- Quota learning (`somm_core/plans.py`) now counts ChatGPT's `subscription_sharing_usage_limit_exceeded` as a quota event. The classifier matched only "usage limit" with a space, so the 2026-12-17 weekly-limit refusal was invisible to `observed_ceilings`.
+
 ## [0.35.0] — 2026-12-17
 
 ### Added

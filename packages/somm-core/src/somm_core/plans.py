@@ -707,7 +707,9 @@ _QUOTA_ERROR_WHERE = (
     "error_kind LIKE '%RateLimit%' "
     "OR lower(coalesce(error_detail,'')) LIKE '%rate_limit%' "
     "OR lower(coalesce(error_detail,'')) LIKE '%spend limit%' "
-    "OR lower(coalesce(error_detail,'')) LIKE '%usage limit%' "
+    # LIKE's `_` matches one character, so this also matches "usage limit".
+    # ChatGPT reports "subscription_sharing_usage_limit_exceeded".
+    "OR lower(coalesce(error_detail,'')) LIKE '%usage_limit%' "
     "OR lower(coalesce(error_detail,'')) LIKE '%quota%'"
     ")"
 )
