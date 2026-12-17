@@ -104,7 +104,7 @@ Run `somm loop install --project <name>` (or `somm loop run` / `SOMM_INPROCESS_W
 
 ### 9. Use `somm.harnesses` for autonomous coding-agent attempts
 
-`llm.generate(provider="claude-cli")` is single-shot text generation. For repo/tool/session-resume agent runs, use `somm.harnesses.run(...)` (or `start()` / `inspect()` for schedulers) with `HarnessRequest(prompt=..., cwd=repo, capture_dir=run_dir, correlation_id=task_id)`. Keep `allow_unsafe=False` unless explicitly authorized and isolated. For Codex, set `sandbox_mode=` (`"read-only"` | `"workspace-write"`), `ephemeral=`, and boolean `network_access=True` when needed. See `docs/agent-harnesses.md` and `docs/otel.md` (`SOMM_OTEL_ENDPOINT`).
+`llm.generate(provider="claude-cli")` supports single-shot text, multi-turn `messages`, and caller-defined `tools` / `tool_choice` (structured via `--json-schema` with Claude Code's built-in tools kept off). For autonomous repo/built-in-tool/session-resume agent runs, use `somm.harnesses.run(...)` (or `start()` / `inspect()` for schedulers) with `HarnessRequest(prompt=..., cwd=repo, capture_dir=run_dir, correlation_id=task_id)`. Keep `allow_unsafe=False` unless explicitly authorized and isolated. For Codex, set `sandbox_mode=` (`"read-only"` | `"workspace-write"`), `ephemeral=`, and boolean `network_access=True` when needed. See `docs/agent-harnesses.md` and `docs/otel.md` (`SOMM_OTEL_ENDPOINT`).
 
 ### 10. NEVER ship these patterns
 
