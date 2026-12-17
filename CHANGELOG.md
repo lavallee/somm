@@ -7,6 +7,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.35.0] — 2026-12-17
+
+### Added
+- Multi-turn `messages` and external tool calling (`tools`, `tool_choice`) on the `claude-cli` provider (`packages/somm/src/somm/providers/claude_cli.py`). Declares caller-owned tools in the system prompt and enforces structured tool-call replies via `claude -p --json-schema` while keeping Claude Code's built-in tools disabled (`--tools ""`). Also spills system prompts over 64 KiB to `--system-prompt-file`, normalizes `stop_reason` on text-only replies, and emits `ToolCallDelta` fragments in `stream()`.
+- Interactive routing, fallback, and budget simulator on the brochure site, `vs-litellm.html` comparison page, terminal demo GIF in `README.md`, and Official MCP Registry PyPI verification marker in `somm-mcp`.
+
 ## [0.34.2] — 2026-12-12
 
 ### Added
