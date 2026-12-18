@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
@@ -62,6 +63,31 @@ def test_observed_ceilings_do_not_count_calls_after_quota_event(tmp_path):
 
     assert len(ceilings) == 1
     assert ceilings[0].estimate == 100
+
+
+def test_underscored_usage_limit_text_counts_as_a_quota_event(tmp_path):
+    # Observed 2026-12-17 from the chatgpt provider, as a bad request, not a 429.
+    repo = Repository(tmp_path / "calls.sqlite")
+    event_at = datetime.now(UTC) - timedelta(days=1)
+    repo.write_call(
+        _call("before", event_at - timedelta(minutes=10), tokens=250, outcome=Outcome.OK)
+    )
+    event = _call("event", event_at, tokens=0, outcome=Outcome.UPSTREAM_ERROR)
+    repo.write_call(
+        dataclasses.replace(
+            event,
+            error_kind="SommBadRequest",
+            error_detail="ChatGPT inference failed: subscription_sharing_usage_limit_exceeded",
+        )
+    )
+    ceilings = observed_ceilings(
+        [repo.db_path],
+        "claude-cli",
+        windows=("5h",),
+        units=("tokens_total",),
+        now=event_at + timedelta(hours=1),
+    )
+    assert [c.estimate for c in ceilings] == [250]
 
 
 def test_plan_usage_excludes_foreign_imports(tmp_path):
