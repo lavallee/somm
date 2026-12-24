@@ -223,6 +223,15 @@ uv run pytest -q
 
 Live-provider tests (Ollama) auto-skip when unavailable or contended. `tests/test_blocklist.py` guards against leaking internal names or personal paths.
 
+## Credits
+
+The bundled price list is generated from the [model price file](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json)
+that BerriAI and the LiteLLM contributors keep up to date (MIT). It is data somm redistributes, not only an idea; see
+[NOTICE.md](./NOTICE.md).
+
+The leak guard in `tests/test_blocklist.py`, which builds its banned words at run time so the guard does not leak them, follows
+[orchestra](https://github.com/Platform-Studio/orchestra) by Platform Studio (Apache-2.0).
+
 ## License & Status
 
 [MIT](./LICENSE) · © 2026 Marc Lavallee and contributors.
