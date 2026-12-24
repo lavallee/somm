@@ -7,6 +7,15 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [0.35.1] — 2026-12-24
+
+### Changed
+- Refreshed the bundled price list from LiteLLM.
+
+### Documentation
+- README has a Credits section, and LiteLLM's MIT license now ships beside the price data derived from it
+  (`NOTICE.md`, and `LICENSE-litellm.txt` in the `somm-core` wheel).
+
 ### Fixed
 - Quota learning (`somm_core/plans.py`) now counts ChatGPT's `subscription_sharing_usage_limit_exceeded` as a quota event. The classifier matched only "usage limit" with a space, so the 2026-12-17 weekly-limit refusal was invisible to `observed_ceilings`.
 
