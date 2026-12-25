@@ -1,0 +1,15 @@
+# What `fab verify` runs against a candidate commit. Fab reads this file from the
+# base commit, so a branch cannot change its own gate. The commands match ci.yml's
+# test job on one Python version, except the performance budgets, which depend on
+# how busy the host is. CI still covers those, the matrix and the security job.
+version = 1
+bootstrap = ["uv", "sync", "--all-packages", "--all-extras", "--group", "dev", "--frozen"]
+test = ["uv", "run", "pytest", "-q"]
+
+[verify]
+checks = [
+    ["uv", "run", "python", "scripts/check_release_gate.py"],
+    ["uv", "run", "ruff", "check", "packages/", "tests/"],
+]
+# The gate turns plugin autoload off; the async tests need this one.
+pytest_plugins = ["asyncio"]
