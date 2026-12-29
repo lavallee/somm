@@ -48,7 +48,7 @@
   --data: "Fragment Mono", ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
 
   /* Scale & layout */
-  --max: 1040px;
+  --max: 1320px;            /* 1232px of content plus padding, the lyra-forge.com frame */
   --pad-x: clamp(20px, 4vw, 44px);
   --radius: 4px;
   --dur: 140ms;
@@ -157,24 +157,23 @@ code, pre, kbd { font-family: var(--data); }
   padding: 48px 0 56px;
 }
 .adm-eyebrow {
-  font: 500 12px/1.3 var(--data);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--magenta-d);
-  margin: 0 0 12px;
+  font: 400 17px/1.4 var(--text);
+  color: var(--mist);
+  margin: 0 0 14px;
 }
 .adm-hero h1 {
-  font: 400 clamp(40px, 6vw, 66px)/1.04 var(--display);
+  font: 400 clamp(44px, 6vw, 80px)/1.02 var(--display);
   letter-spacing: -0.01em;
   margin: 0 0 16px;
   color: var(--white);
-  max-width: 18ch;
+  max-width: 24ch;
+  text-wrap: balance;
 }
 .adm-lede {
-  font-size: 19px;
+  font-size: 20px;
   line-height: 1.5;
   color: var(--mist);
-  max-width: 58ch;
+  max-width: 62ch;
   margin: 0 0 28px;
 }
 
@@ -336,9 +335,8 @@ code, pre, kbd { font-family: var(--data); }
 /* Shallows Callout / Principle Box */
 .adm-source {
   background: var(--surface-tint);
-  border-left: 3px solid var(--accent);
-  padding: 16px 20px;
-  border-radius: 0 var(--radius) var(--radius) 0;
+  padding: 18px 22px;
+  border-radius: var(--radius);
   font-size: 15.5px;
   margin: 24px 0 0;
 }

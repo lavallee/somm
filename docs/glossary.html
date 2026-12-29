@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html data-lf="page" lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -7,28 +7,40 @@
 <title>somm · glossary</title>
 <meta name="description" content="Every term somm uses, defined in a sentence or two.">
 <link rel="stylesheet" href="style.css">
+<!-- lf:head -->
+<link rel="icon" type="image/svg+xml" href="lf/favicon.svg">
+<meta property="og:image" content="https://lavallee.github.io/somm/lf/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://lavallee.github.io/somm/lf/card.png">
+<link rel="stylesheet" href="lf/lyra-shell.css">
+<script src="lf/lyra-shell.js"></script>
+<!-- /lf:head -->
 </head>
 <body>
-
-<header class="site">
-  <div class="wrap">
-    <a class="logo" href="./">
-      <span class="mark">somm</span>
-      <span class="mark-sub">/ glossary</span>
-    </a>
-    <nav>
-      <a href="./">home</a>
-      <a href="components.html">components</a>
-      <a href="why.html">why</a>
-      <a class="gh" href="https://github.com/lavallee/somm" rel="noopener">GitHub</a>
-    </nav>
+<!-- lf:header -->
+<header class="lf-bar">
+  <div class="lf-wrap">
+   <nav class="lf-nav" aria-label="Primary">
+    <div class="lf-id"><a class="lf-brand" href="index.html"><img src="lf/mark.svg" alt="" width="25" height="34"><span class="lf-name">somm</span></a> <span class="lf-ver">v0.35.1</span></div>
+    <div class="lf-links">
+      <a href="index.html#install">Quickstart</a>
+      <a href="simulator.html">Demo</a>
+      <a href="components.html">Guide</a>
+      <a href="vs-litellm.html">Compare</a>
+      <a href="https://github.com/lavallee/somm">GitHub</a>
+    </div>
+    <button type="button" class="lf-theme" aria-label="Switch between light and dark">Dark</button>
+   </nav>
   </div>
 </header>
+<!-- /lf:header -->
 
 <main>
   <section class="section">
     <div class="wrap">
-      <h2>Glossary</h2>
+      <h1>Glossary</h1>
       <p class="section-lede">
         The words somm uses, in alphabetical order. Where a term names a part
         of somm, the link goes to that part on the
@@ -191,15 +203,23 @@
   </section>
 </main>
 
-<footer>
-  <div class="wrap">
-    <p>
-      somm · <a href="./">home</a> · <a href="components.html">components</a> ·
-      <a href="why.html">why build this</a> ·
-      <a href="https://github.com/lavallee/somm" rel="noopener">source</a>
-    </p>
+<!-- lf:footer -->
+<footer class="lf-foot">
+ <div class="lf-wrap">
+  <div class="lf-foot-top">
+   <a class="lf-brand lf-id" href="https://lyra-forge.com/open-source/"><img src="lf/mark.svg" alt="" width="25" height="34"><span class="lf-name">Lyra Forge open source</span></a>
+   <div class="lf-project"><a href="why.html">Why</a><a href="glossary.html">Glossary</a><a href="errors/index.html">Errors</a><a href="https://github.com/lavallee/somm">Source</a><a href="https://pypi.org/project/somm/">PyPI</a><a href="https://github.com/lavallee/somm/blob/main/CHANGELOG.md">Changelog</a><a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt">llms.txt</a><a href="https://github.com/lavallee/somm/blob/main/LICENSE">MIT license</a></div>
   </div>
+  <nav class="lf-family" aria-label="Lyra Forge open-source tools">
+   <div><h2>Collaborate</h2><ul><li><a href="https://lavallee.github.io/toucan/">toucan</a></li><li><a href="https://lavallee.github.io/leyline/">leyline</a></li><li><a href="https://lavallee.github.io/artoo/">artoo</a></li><li><a href="https://lavallee.github.io/vizier/">vizier</a></li><li><a href="https://lavallee.github.io/des/">des</a></li></ul></div>
+   <div><h2>Research &amp; data</h2><ul><li><a href="https://lavallee.github.io/flip/">flip</a></li><li><a href="https://lavallee.github.io/flip-genealogy/">flip-genealogy</a></li><li><a href="https://kickstand.fyi/">kickstand</a></li></ul></div>
+   <div><h2>Work &amp; knowledge</h2><ul><li><a href="https://lavallee.github.io/daymark/">daymark</a></li><li><a href="https://lavallee.github.io/eno/">eno</a></li></ul></div>
+   <div><h2>Agent skills</h2><ul><li><a href="https://lavallee.github.io/spindle/">spindle</a></li><li><a href="https://lavallee.github.io/yoinker/">yoinker</a></li></ul></div>
+   <div><h2>Infrastructure</h2><ul><li><a href="https://lavallee.github.io/somm/" aria-current="page">somm</a></li><li><a href="https://lavallee.github.io/gipper/">gipper</a></li><li><a href="https://lavallee.github.io/milton/">milton</a></li><li><a href="https://lavallee.github.io/chip/">chip</a></li></ul></div>
+  </nav>
+  <div class="lf-foot-meta"><span>somm is made by <a href="https://lavallee.github.io/">Marc Lavallee</a> at <a href="https://lyra-forge.com/">Lyra Forge</a>.</span><a href="https://github.com/lyra-forge/marketplace">Plugins for Claude Code and Codex</a></div>
+ </div>
 </footer>
-
+<!-- /lf:footer -->
 </body>
 </html>

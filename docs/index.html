@@ -11,12 +11,10 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://lavallee.github.io/somm/">
 <meta property="og:site_name" content="somm">
-<meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="somm · the meter and the memory for your model calls">
 <meta name="twitter:description" content="Record every LLM call in a SQLite file you own. Remember model decisions across projects. Self-hosted, MIT, works offline with Ollama.">
 <link rel="canonical" href="https://lavallee.github.io/somm/">
 <link rel="alternate" type="text/markdown" href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" title="somm LLM documentation">
-<link rel="icon" type="image/svg+xml" href="lyra-forge-favicon.svg">
 <link rel="stylesheet" href="admiralty-oss.css">
 <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-5KKW832H"></script>
 <script>
@@ -25,7 +23,6 @@
   gtag('js', new Date());
 </script>
 <style>
-  .adm-brand-mark { width: 24px; height: 24px; border-radius: 5px; flex-shrink: 0; }
   .cmd-pills {
     display: inline-flex; gap: 3px; background: var(--watch); padding: 2px;
     border-radius: var(--radius); border: 1px solid var(--rule-d); flex-shrink: 0;
@@ -56,8 +53,6 @@
   .adm-label {
     display: inline-block;
     font: 500 11.5px/1.3 var(--data);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
     color: var(--muted);
     margin: 12px 0 8px;
   }
@@ -86,42 +81,44 @@
   .loop-figure a:hover .n circle { stroke: var(--accent); }
   .loop-figure .t { font: 600 13px/1.2 var(--text); fill: var(--ink); }
   .loop-figure .s { font: 400 11px/1.2 var(--data); fill: var(--muted); }
-
-  .adm-footer-links {
-    display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13.5px;
-  }
-  .adm-footer-links a { color: var(--mist); text-decoration: none; }
-  .adm-footer-links a:hover { color: var(--white); text-decoration: underline; }
-  .adm-footer-meta a { color: var(--mist); text-decoration: none; }
-  .adm-footer-meta a:hover { color: var(--white); text-decoration: underline; }
+  /* Reading text stays at 75ch; tables, figures and code use the full width. */
+  .adm-row p, .adm-row ul, .adm-list { max-width: 75ch; }
+  .adm-source { max-width: calc(75ch + 44px); }
 </style>
+<!-- lf:head -->
+<link rel="icon" type="image/svg+xml" href="lf/favicon.svg">
+<meta property="og:image" content="https://lavallee.github.io/somm/lf/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://lavallee.github.io/somm/lf/card.png">
+<link rel="stylesheet" href="lf/lyra-shell.css">
+<script src="lf/lyra-shell.js"></script>
+<!-- /lf:head -->
 </head>
 <body>
+<!-- lf:header -->
+<header class="lf-bar">
+  <div class="lf-wrap">
+   <nav class="lf-nav" aria-label="Primary">
+    <div class="lf-id"><a class="lf-brand" href="index.html"><img src="lf/mark.svg" alt="" width="25" height="34"><span class="lf-name">somm</span></a> <span class="lf-ver">v0.35.1</span></div>
+    <div class="lf-links">
+      <a href="index.html#install">Quickstart</a>
+      <a href="simulator.html">Demo</a>
+      <a href="components.html">Guide</a>
+      <a href="vs-litellm.html">Compare</a>
+      <a href="https://github.com/lavallee/somm">GitHub</a>
+    </div>
+    <button type="button" class="lf-theme" aria-label="Switch between light and dark">Dark</button>
+   </nav>
+  </div>
+</header>
+<!-- /lf:header -->
 
 <div class="adm-hero-band">
   <div class="adm-wrap">
-    <header class="adm-nav">
-      <a class="adm-brand" href="./">
-        <img class="adm-brand-mark" src="lyra-forge-favicon.svg" alt="" width="24" height="24" aria-hidden="true">
-        <span class="adm-brand-name">somm</span>
-        <span class="adm-ver">v0.35.1 beta</span>
-      </a>
-      <nav class="adm-nav-links" aria-label="Primary navigation">
-        <a href="simulator.html">Simulator</a>
-        <a href="#compare">Compare</a>
-        <a href="vs-litellm.html">vs. LiteLLM</a>
-        <a href="components.html">Components</a>
-        <a href="glossary.html">Glossary</a>
-        <a href="why.html">Why</a>
-        <a href="#install">Install</a>
-        <a href="errors/" aria-label="Error codes">Errors</a>
-        <a href="https://github.com/lavallee/somm" rel="noopener">GitHub</a>
-        <button type="button" class="adm-theme-btn" id="theme-toggle" aria-label="Toggle Day and Night Watch theme">Night Watch</button>
-      </nav>
-    </header>
 
     <section class="adm-hero" aria-label="Introduction">
-      <p class="adm-eyebrow">Lyra Forge OSS · Local LLM Ledger &amp; Decision Memory</p>
       <h1>The meter and the memory for your model calls.</h1>
       <p class="adm-lede">
         somm is a self-hosted, MIT-licensed Python library that records every model call in a SQLite file on your machine and remembers which model you chose for which job across projects. No account, no hosted service — works offline with only <a href="https://ollama.com" rel="noopener">Ollama</a>.
@@ -137,9 +134,7 @@
           <button type="button" class="adm-copy-btn" id="hero-copy">Copy</button>
         </div>
         <a class="adm-btn-primary" href="#install">Quickstart in Python</a>
-        <a class="adm-btn-ghost" href="simulator.html">Try Simulator</a>
-        <a class="adm-btn-ghost" href="components.html">Components</a>
-        <a class="adm-btn-ghost" href="why.html">Why build this?</a>
+        <a class="adm-btn-ghost" href="simulator.html">Try the simulator</a>
       </div>
 
       <div class="adm-panel" aria-label="Interactive offline demo output">
@@ -568,73 +563,11 @@ print(r.text, r.provider, r.call_id)
   </section>
 </main>
 
-<footer class="adm-footer">
-  <div class="adm-wrap">
-    <div class="adm-footer-top">
-      <a class="adm-footer-brand" href="https://lyra-forge.com" rel="noopener">
-        <img class="adm-brand-mark" src="lyra-forge-favicon.svg" alt="" width="24" height="24" aria-hidden="true">
-        <span>Lyra Forge OSS</span>
-      </a>
-      <nav class="adm-footer-links" aria-label="somm links">
-        <a href="https://github.com/lavallee/somm" rel="noopener">GitHub</a>
-        <a href="https://pypi.org/project/somm/" rel="noopener">PyPI</a>
-        <a href="https://github.com/lavallee/somm/blob/main/LICENSE" rel="noopener">MIT</a>
-        <a href="https://github.com/lavallee/somm/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
-        <a href="simulator.html">Simulator</a>
-        <a href="vs-litellm.html">vs. LiteLLM</a>
-        <a href="glossary.html">Glossary</a>
-        <a href="errors/">Errors</a>
-        <a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" rel="noopener">llms.txt</a>
-      </nav>
-    </div>
-
-    <ul class="adm-siblings" aria-label="Lyra Forge Tier 1 OSS tools">
-      <li><a href="https://lavallee.github.io/somm/" aria-current="page">somm</a></li>
-      <li><a href="https://lavallee.github.io/milton/">milton</a></li>
-      <li><a href="https://lavallee.github.io/vizier/">vizier</a></li>
-      <li><a href="https://lavallee.github.io/artoo/">artoo</a></li>
-      <li><a href="https://lavallee.github.io/daymark/">daymark</a></li>
-      <li><a href="https://lavallee.github.io/spindle/">spindle</a></li>
-      <li><a href="https://lavallee.github.io/toucan/">toucan</a></li>
-      <li><a href="https://lavallee.github.io/flip/">flip</a></li>
-      <li><a href="https://lavallee.github.io/yoinker/">yoinker</a></li>
-      <li><a href="https://lavallee.github.io/leyline/">leyline</a></li>
-    </ul>
-
-    <div class="adm-footer-meta">
-      <span><a href="https://lyra-forge.com" rel="noopener">lyra-forge.com</a> · <a href="https://lavallee.github.io" rel="noopener">lavallee.github.io</a> · <a href="https://github.com/lavallee/somm" rel="noopener">GitHub</a> · <a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" rel="noopener">llms.txt</a></span>
-      <span>No beacon, no cloud account, zero CDN dependencies.</span>
-    </div>
-  </div>
-</footer>
 
 <script>
 (() => {
   "use strict";
   const root = document.documentElement;
-  const themeBtn = document.getElementById("theme-toggle");
-  function updateThemeLabel() {
-    if (!themeBtn) return;
-    themeBtn.textContent = root.getAttribute("data-theme") === "dark" ? "Day Watch" : "Night Watch";
-  }
-  try {
-    if (localStorage.getItem("adm-theme") === "dark") {
-      root.setAttribute("data-theme", "dark");
-    }
-  } catch (_) {}
-  updateThemeLabel();
-  if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      if (next === "dark") {
-        root.setAttribute("data-theme", "dark");
-      } else {
-        root.removeAttribute("data-theme");
-      }
-      try { localStorage.setItem("adm-theme", next); } catch (_) {}
-      updateThemeLabel();
-    });
-  }
 
   const cmdEl = document.getElementById("hero-cmd");
   const copyBtn = document.getElementById("hero-copy");
@@ -693,5 +626,23 @@ print(r.text, r.provider, r.call_id)
 })();
 </script>
 
+<!-- lf:footer -->
+<footer class="lf-foot">
+ <div class="lf-wrap">
+  <div class="lf-foot-top">
+   <a class="lf-brand lf-id" href="https://lyra-forge.com/open-source/"><img src="lf/mark.svg" alt="" width="25" height="34"><span class="lf-name">Lyra Forge open source</span></a>
+   <div class="lf-project"><a href="why.html">Why</a><a href="glossary.html">Glossary</a><a href="errors/index.html">Errors</a><a href="https://github.com/lavallee/somm">Source</a><a href="https://pypi.org/project/somm/">PyPI</a><a href="https://github.com/lavallee/somm/blob/main/CHANGELOG.md">Changelog</a><a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt">llms.txt</a><a href="https://github.com/lavallee/somm/blob/main/LICENSE">MIT license</a></div>
+  </div>
+  <nav class="lf-family" aria-label="Lyra Forge open-source tools">
+   <div><h2>Collaborate</h2><ul><li><a href="https://lavallee.github.io/toucan/">toucan</a></li><li><a href="https://lavallee.github.io/leyline/">leyline</a></li><li><a href="https://lavallee.github.io/artoo/">artoo</a></li><li><a href="https://lavallee.github.io/vizier/">vizier</a></li><li><a href="https://lavallee.github.io/des/">des</a></li></ul></div>
+   <div><h2>Research &amp; data</h2><ul><li><a href="https://lavallee.github.io/flip/">flip</a></li><li><a href="https://lavallee.github.io/flip-genealogy/">flip-genealogy</a></li><li><a href="https://kickstand.fyi/">kickstand</a></li></ul></div>
+   <div><h2>Work &amp; knowledge</h2><ul><li><a href="https://lavallee.github.io/daymark/">daymark</a></li><li><a href="https://lavallee.github.io/eno/">eno</a></li></ul></div>
+   <div><h2>Agent skills</h2><ul><li><a href="https://lavallee.github.io/spindle/">spindle</a></li><li><a href="https://lavallee.github.io/yoinker/">yoinker</a></li></ul></div>
+   <div><h2>Infrastructure</h2><ul><li><a href="https://lavallee.github.io/somm/" aria-current="page">somm</a></li><li><a href="https://lavallee.github.io/gipper/">gipper</a></li><li><a href="https://lavallee.github.io/milton/">milton</a></li><li><a href="https://lavallee.github.io/chip/">chip</a></li></ul></div>
+  </nav>
+  <div class="lf-foot-meta"><span>somm is made by <a href="https://lavallee.github.io/">Marc Lavallee</a> at <a href="https://lyra-forge.com/">Lyra Forge</a>.</span><a href="https://github.com/lyra-forge/marketplace">Plugins for Claude Code and Codex</a></div>
+ </div>
+</footer>
+<!-- /lf:footer -->
 </body>
 </html>
