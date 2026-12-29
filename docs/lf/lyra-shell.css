@@ -80,3 +80,6 @@
   .lf-family { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media print { .lf-bar .lf-links, .lf-family { display: none; } }
+
+/* A long command scrolls under its Copy button, so the button stays in reach on a phone. */
+.adm-cmdbar > .adm-copy-btn { position: sticky; right: 0; flex: none; box-shadow: 10px 0 0 var(--night, #0b1e36), -8px 0 0 var(--night, #0b1e36); }
