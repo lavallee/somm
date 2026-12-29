@@ -103,7 +103,18 @@ ALLOW_PATHS = {
 
 # Preferred over ALLOW_PATHS: exempt one file from one token, leaving every
 # other rule in force for it. {relative path: {token, ...}}.
-ALLOW_TOKENS: dict[str, set[str]] = {}
+ALLOW_TOKENS: dict[str, set[str]] = {
+    # The dictionary word, in the SIL Open Font License preamble.
+    f"docs/lf/fonts/{font}-OFL.txt": {_token("commun", "ities")}
+    for font in ("fragmentmono", "instrumentserif", "sourcesans3")
+}
+
+
+# The shared site footer links every published Lyra Forge tool. One of them has
+# the same name as a banned word, so that exact public link is not a leak; the
+# bare word still is, on these pages and everywhere else.
+_PUBLIC_NAME = _token("e", "no")
+PUBLIC_LINK = f'<a href="https://lavallee.github.io/{_PUBLIC_NAME}/">{_PUBLIC_NAME}</a>'
 
 
 def _is_camel_case_hit(matched: str) -> bool:
@@ -185,6 +196,7 @@ def test_no_banned_words_with_boundaries():
     ]
     for rel, text in _scannable():
         for i, line in enumerate(text.splitlines(), start=1):
+            line = line.replace(PUBLIC_LINK, "")
             for word, pat in patterns:
                 if _allowed(rel, word):
                     continue
