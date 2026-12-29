@@ -64,7 +64,7 @@
 .lf-foot-top .lf-name { font-size: 24px; }
 .lf-project { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 15px; }
 .lf-family { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 28px 24px; padding: 28px 0 32px; }
-.lf-family h2 { font: 400 14px/1.4 var(--lf-sans); color: #a9bdd4; margin: 0 0 8px; padding: 0; border: 0; letter-spacing: 0; text-transform: none; }
+:root .lf-foot .lf-family h2 { font: 400 14px/1.4 var(--lf-sans); color: #a9bdd4; margin: 0 0 8px; padding: 0; border: 0; letter-spacing: 0; text-transform: none; }
 .lf-family ul { list-style: none; margin: 0; padding: 0; }
 .lf-family li { margin: 0; padding: 0; }
 .lf-family li::before { content: none; }
