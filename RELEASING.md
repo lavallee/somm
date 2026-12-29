@@ -85,7 +85,8 @@ independent.
 4. **Update `docs/index.html`.** The GitHub Pages landing page is a
    marketing surface, not auto-generated — it lags if we forget.
    Minimum edits on every release:
-   - `<span class="mark-sub">/ vX.Y.Z</span>` in the header
+   - `<span class="lf-ver">vX.Y.Z</span>` in the shared header of every page
+     under `docs/` (all pages carry the same badge)
    - Any new headline features added to the feature grid or hero code
    - The `<section class="section section-alt">` "Status" block near
      the bottom (version + test count)

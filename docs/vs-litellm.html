@@ -11,12 +11,10 @@
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://lavallee.github.io/somm/vs-litellm.html">
 <meta property="og:site_name" content="somm">
-<meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="somm vs. LiteLLM vs. simonw/llm vs. Raw Provider SDKs">
 <meta name="twitter:description" content="Where somm loses (100+ provider multi-tenant proxy, interactive CLI plugins) and where somm wins (zero-hop Python substrate, local SQLite ledger, quota pacing, online evals).">
 <link rel="canonical" href="https://lavallee.github.io/somm/vs-litellm.html">
 <link rel="alternate" type="text/markdown" href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" title="somm LLM documentation">
-<link rel="icon" type="image/svg+xml" href="lyra-forge-favicon.svg">
 <link rel="stylesheet" href="admiralty-oss.css">
 <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-5KKW832H"></script>
 <script>
@@ -24,18 +22,13 @@
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
 </script>
-<script>
-try { if (localStorage.getItem("adm-theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
-</script>
 <style>
-  .adm-brand-mark { width: 24px; height: 24px; border-radius: 5px; flex-shrink: 0; }
-  .adm-nav-links a[aria-current="page"] { color: var(--white); text-decoration: underline; }
   .adm-hero h1 { max-width: 22ch; }
   .adm-answer-box {
     background: var(--watch);
     border: 1px solid var(--rule-d);
-    border-left: 3px solid var(--magenta-d);
-    border-radius: 0 var(--radius) var(--radius) 0;
+    border-radius: var(--radius);
+    max-width: calc(75ch + 40px);
     padding: 18px 20px;
     margin: 0 0 28px;
     color: var(--white);
@@ -45,15 +38,13 @@ try { if (localStorage.getItem("adm-theme") === "dark") document.documentElement
   .adm-answer-box strong { color: var(--white); }
   .adm-answer-box p { margin: 0 0 10px; color: var(--mist); }
   .adm-answer-box p:last-child { margin-bottom: 0; }
-  .adm-answer-box code { color: var(--magenta-d); font-size: 0.9em; }
+  .adm-answer-box code { color: var(--white); font-size: 0.9em; }
   .adm-list { margin: 0; padding-left: 18px; color: var(--muted); }
   .adm-list li + li { margin-top: 8px; }
   .adm-list strong { color: var(--ink); }
   .adm-verdict-tag {
     display: inline-block;
     font: 600 11.5px/1.3 var(--data);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     padding: 2px 7px;
     border-radius: 3px;
     margin-bottom: 6px;
@@ -61,52 +52,56 @@ try { if (localStorage.getItem("adm-theme") === "dark") document.documentElement
   .adm-verdict-lose {
     background: var(--surface-tint);
     color: var(--ink);
-    border-left: 3px solid var(--port);
+    border: 1px solid var(--port);
   }
   .adm-verdict-win {
     background: var(--surface-tint);
     color: var(--ink);
-    border-left: 3px solid var(--stbd);
+    border: 1px solid var(--stbd);
   }
   .adm-panel-meta { font: 500 12px/1.2 var(--data); color: var(--sounding); }
   .tok-ok { color: var(--stbd); }
   .tok-dim { color: var(--sounding); }
   .tok-hi { color: var(--magenta-d); }
   .tok-c { color: var(--sounding); }
-  .adm-footer-links {
-    display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13.5px;
-  }
-  .adm-footer-links a { color: var(--mist); text-decoration: none; }
-  .adm-footer-links a:hover { color: var(--white); text-decoration: underline; }
-  .adm-footer-meta a { color: var(--mist); text-decoration: none; }
-  .adm-footer-meta a:hover { color: var(--white); text-decoration: underline; }
+  /* Reading text stays at 75ch; tables, figures and code use the full width. */
+  .adm-row p, .adm-row ul, .adm-list { max-width: 75ch; }
+  .adm-source { max-width: calc(75ch + 44px); }
 </style>
+<!-- lf:head -->
+<link rel="icon" type="image/svg+xml" href="lf/favicon.svg">
+<meta property="og:image" content="https://lavallee.github.io/somm/lf/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://lavallee.github.io/somm/lf/card.png">
+<link rel="stylesheet" href="lf/lyra-shell.css">
+<script src="lf/lyra-shell.js"></script>
+<!-- /lf:head -->
 </head>
 <body>
+<!-- lf:header -->
+<header class="lf-bar">
+  <div class="lf-wrap">
+   <nav class="lf-nav" aria-label="Primary">
+    <div class="lf-id"><a class="lf-brand" href="index.html"><img src="lf/mark.svg" alt="" width="25" height="34"><span class="lf-name">somm</span></a> <span class="lf-ver">v0.35.1</span></div>
+    <div class="lf-links">
+      <a href="index.html#install">Quickstart</a>
+      <a href="simulator.html">Demo</a>
+      <a href="components.html">Guide</a>
+      <a href="vs-litellm.html" aria-current="page">Compare</a>
+      <a href="https://github.com/lavallee/somm">GitHub</a>
+    </div>
+    <button type="button" class="lf-theme" aria-label="Switch between light and dark">Dark</button>
+   </nav>
+  </div>
+</header>
+<!-- /lf:header -->
 
 <div class="adm-hero-band">
   <div class="adm-wrap">
-    <header class="adm-nav">
-      <a class="adm-brand" href="./">
-        <img class="adm-brand-mark" src="lyra-forge-favicon.svg" alt="" width="24" height="24" aria-hidden="true">
-        <span class="adm-brand-name">somm</span>
-        <span class="adm-ver">v0.34.2 beta</span>
-      </a>
-      <nav class="adm-nav-links" aria-label="Primary navigation">
-        <a href="./">Overview</a>
-        <a href="simulator.html">Simulator</a>
-        <a href="vs-litellm.html" aria-current="page">vs. LiteLLM</a>
-        <a href="components.html">Components</a>
-        <a href="glossary.html">Glossary</a>
-        <a href="why.html">Why</a>
-        <a href="errors/" aria-label="Error codes">Errors</a>
-        <a href="https://github.com/lavallee/somm" rel="noopener">GitHub</a>
-        <button type="button" class="adm-theme-btn" id="theme-toggle" aria-label="Toggle Day and Night Watch theme">Night Watch</button>
-      </nav>
-    </header>
 
     <section class="adm-hero" aria-label="Comparison summary">
-      <p class="adm-eyebrow">Architecture Comparison · LLM Substrate &amp; Routing</p>
       <h1>somm vs. LiteLLM vs. simonw/llm vs. Raw Provider SDKs</h1>
       <p class="adm-lede">
         Four tools built for four different operational shapes. This page states directly where each tool wins, where <code>somm</code> loses, and how the architectures differ on latency, ops footprint, storage, and evaluation.
@@ -125,8 +120,6 @@ try { if (localStorage.getItem("adm-theme") === "dark") document.documentElement
       <div class="adm-cta-row">
         <a class="adm-btn-primary" href="./#install">Quickstart in Python</a>
         <a class="adm-btn-ghost" href="simulator.html">Interactive Simulator</a>
-        <a class="adm-btn-ghost" href="why.html">Why build somm?</a>
-        <a class="adm-btn-ghost" href="#where-somm-loses">Where somm loses</a>
       </div>
     </section>
   </div>
@@ -373,73 +366,31 @@ try { if (localStorage.getItem("adm-theme") === "dark") document.documentElement
   </section>
 </main>
 
-<footer class="adm-footer">
-  <div class="adm-wrap">
-    <div class="adm-footer-top">
-      <a class="adm-footer-brand" href="https://lyra-forge.com" rel="noopener">
-        <img class="adm-brand-mark" src="lyra-forge-favicon.svg" alt="" width="24" height="24" aria-hidden="true">
-        <span>Lyra Forge OSS</span>
-      </a>
-      <nav class="adm-footer-links" aria-label="somm links">
-        <a href="./">Overview</a>
-        <a href="simulator.html">Simulator</a>
-        <a href="vs-litellm.html">vs. LiteLLM</a>
-        <a href="https://github.com/lavallee/somm" rel="noopener">GitHub</a>
-        <a href="https://pypi.org/project/somm/" rel="noopener">PyPI</a>
-        <a href="https://github.com/lavallee/somm/blob/main/LICENSE" rel="noopener">MIT</a>
-        <a href="https://github.com/lavallee/somm/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
-        <a href="glossary.html">Glossary</a>
-        <a href="errors/">Errors</a>
-        <a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" rel="noopener">llms.txt</a>
-      </nav>
-    </div>
-
-    <ul class="adm-siblings" aria-label="Lyra Forge Tier 1 OSS tools">
-      <li><a href="https://lavallee.github.io/somm/" aria-current="page">somm</a></li>
-      <li><a href="https://lavallee.github.io/milton/">milton</a></li>
-      <li><a href="https://lavallee.github.io/vizier/">vizier</a></li>
-      <li><a href="https://lavallee.github.io/artoo/">artoo</a></li>
-      <li><a href="https://lavallee.github.io/daymark/">daymark</a></li>
-      <li><a href="https://lavallee.github.io/spindle/">spindle</a></li>
-      <li><a href="https://lavallee.github.io/toucan/">toucan</a></li>
-      <li><a href="https://lavallee.github.io/flip/">flip</a></li>
-      <li><a href="https://lavallee.github.io/yoinker/">yoinker</a></li>
-      <li><a href="https://lavallee.github.io/leyline/">leyline</a></li>
-    </ul>
-
-    <div class="adm-footer-meta">
-      <span><a href="https://lyra-forge.com" rel="noopener">lyra-forge.com</a> · <a href="https://lavallee.github.io" rel="noopener">lavallee.github.io</a> · <a href="https://github.com/lavallee/somm" rel="noopener">GitHub</a> · <a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt" rel="noopener">llms.txt</a></span>
-      <span>No beacon, no cloud account, zero CDN dependencies.</span>
-    </div>
-  </div>
-</footer>
 
 <script>
 (() => {
   "use strict";
   const root = document.documentElement;
-  const themeBtn = document.getElementById("theme-toggle");
-  function updateThemeLabel() {
-    if (!themeBtn) return;
-    const dark = root.getAttribute("data-theme") === "dark";
-    themeBtn.textContent = dark ? "Day Watch" : "Night Watch";
-    themeBtn.setAttribute("aria-pressed", String(dark));
-  }
-  updateThemeLabel();
-  if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      if (next === "dark") {
-        root.setAttribute("data-theme", "dark");
-      } else {
-        root.removeAttribute("data-theme");
-      }
-      try { localStorage.setItem("adm-theme", next); } catch (_) {}
-      updateThemeLabel();
-    });
-  }
 })();
 </script>
 
+<!-- lf:footer -->
+<footer class="lf-foot">
+ <div class="lf-wrap">
+  <div class="lf-foot-top">
+   <a class="lf-brand lf-id" href="https://lyra-forge.com/open-source/"><img src="lf/mark.svg" alt="" width="25" height="34"><span class="lf-name">Lyra Forge open source</span></a>
+   <div class="lf-project"><a href="why.html">Why</a><a href="glossary.html">Glossary</a><a href="errors/index.html">Errors</a><a href="https://github.com/lavallee/somm">Source</a><a href="https://pypi.org/project/somm/">PyPI</a><a href="https://github.com/lavallee/somm/blob/main/CHANGELOG.md">Changelog</a><a href="https://raw.githubusercontent.com/lavallee/somm/main/llms.txt">llms.txt</a><a href="https://github.com/lavallee/somm/blob/main/LICENSE">MIT license</a></div>
+  </div>
+  <nav class="lf-family" aria-label="Lyra Forge open-source tools">
+   <div><h2>Collaborate</h2><ul><li><a href="https://lavallee.github.io/toucan/">toucan</a></li><li><a href="https://lavallee.github.io/leyline/">leyline</a></li><li><a href="https://lavallee.github.io/artoo/">artoo</a></li><li><a href="https://lavallee.github.io/vizier/">vizier</a></li><li><a href="https://lavallee.github.io/des/">des</a></li></ul></div>
+   <div><h2>Research &amp; data</h2><ul><li><a href="https://lavallee.github.io/flip/">flip</a></li><li><a href="https://lavallee.github.io/flip-genealogy/">flip-genealogy</a></li><li><a href="https://kickstand.fyi/">kickstand</a></li></ul></div>
+   <div><h2>Work &amp; knowledge</h2><ul><li><a href="https://lavallee.github.io/daymark/">daymark</a></li><li><a href="https://lavallee.github.io/eno/">eno</a></li></ul></div>
+   <div><h2>Agent skills</h2><ul><li><a href="https://lavallee.github.io/spindle/">spindle</a></li><li><a href="https://lavallee.github.io/yoinker/">yoinker</a></li></ul></div>
+   <div><h2>Infrastructure</h2><ul><li><a href="https://lavallee.github.io/somm/" aria-current="page">somm</a></li><li><a href="https://lavallee.github.io/gipper/">gipper</a></li><li><a href="https://lavallee.github.io/milton/">milton</a></li><li><a href="https://lavallee.github.io/chip/">chip</a></li></ul></div>
+  </nav>
+  <div class="lf-foot-meta"><span>somm is made by <a href="https://lavallee.github.io/">Marc Lavallee</a> at <a href="https://lyra-forge.com/">Lyra Forge</a>.</span><a href="https://github.com/lyra-forge/marketplace">Plugins for Claude Code and Codex</a></div>
+ </div>
+</footer>
+<!-- /lf:footer -->
 </body>
 </html>
