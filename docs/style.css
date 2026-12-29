@@ -223,7 +223,8 @@ pre.code .c      { color: var(--syn-c); }
   margin: 0 0 var(--sp-4);
 }
 .section h3 {
-  font-size: var(--text-md);
+  font-size: 26px;
+  line-height: 1.2;
   font-weight: 600;
   margin: var(--sp-6) 0 var(--sp-2);
 }
@@ -404,7 +405,7 @@ dl.terms dd {
   border-top: 1px solid var(--border);
   scroll-margin-top: 64px;
 }
-.comp h3 { font-size: var(--text-lg); margin: 0 0 var(--sp-3); }
+.comp h3 { font-size: 26px; margin: 0 0 var(--sp-3); }
 .comp dl { margin: 0; }
 .comp dt {
   font-family: var(--font-mono);
