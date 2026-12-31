@@ -37,3 +37,6 @@ notes/
 *.swp
 
 # Archived internal design/process docs (see docs/BLUEPRINT.md for the public design doc)
+
+# Tool artifacts (estate hygiene, 2026-12-15)
+.playwright-mcp/
